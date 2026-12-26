@@ -6,6 +6,9 @@
   <meta name="theme-color" content="#1f2937" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" href="./icon-192.png" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
   <title>Dompet Berdua — Pencatat Keuangan Keluarga</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -568,7 +571,7 @@
        ============================================================ */
     const APP_CONFIG = {
       name: 'Dompet Berdua',
-      version: 'v1.6.0',
+      version: 'v1.6.1',
       author: '@ainurridhaaa',
       updatedAt: '26 Desember 2026',
       // Whitelist email Google yang diizinkan (otomatis dicek huruf kecil)
@@ -590,6 +593,16 @@
 
     // Tambahkan entri baru di paling atas setiap kali Anda mengupdate fitur
     const CHANGELOG = [
+      {
+        version: 'v1.6.1',
+        date: '27 Des 2026',
+        title: 'Dukungan PWA Penuh & Siap Dibungkus Jadi APK',
+        items: [
+          'Penambahan manifest.json, ikon aplikasi resmi Dompet Berdua (192px & 512px), dan service worker (sw.js) mode network-first.',
+          'Aplikasi bisa di-install layar penuh dari Chrome atau dibungkus menjadi APK via PWABuilder.com.',
+          'Setiap update index.html di GitHub akan otomatis diterapkan di HP tanpa perlu install ulang APK.'
+        ]
+      },
       {
         version: 'v1.6.0',
         date: '27 Des 2026',
@@ -3579,6 +3592,9 @@
       applyActiveUserTheme();
       renderAll();
       initFirebaseIfConfigured();
+      if ('serviceWorker' in navigator && location.protocol === 'https:') {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      }
 
       // Nav tabs
       document.querySelectorAll('.nav-item').forEach(btn => {
