@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#1f2937" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-  <title>MyMoney Family — Pencatat Keuangan Bersama</title>
+  <title>Dompet Berdua — Pencatat Keuangan Keluarga</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Playfair+Display:ital,wght@0,700;1,700&display=swap" rel="stylesheet" />
@@ -372,9 +372,8 @@
             <i data-lucide="menu" class="w-6 h-6"></i>
           </button>
           <div class="flex items-baseline gap-1.5">
-            <span class="brand-script text-xl">MyMoney</span>
-            <span class="text-[11px] font-extrabold tracking-wide tx-income">PRO</span>
-            <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded-full surface-2 muted">FAMILY</span>
+            <span class="brand-script text-xl">Dompet</span>
+            <span class="text-sm font-extrabold tracking-tight tx-income">Berdua</span>
           </div>
         </div>
         <div class="flex items-center gap-2">
@@ -475,10 +474,10 @@
       <div class="flex items-center justify-between">
         <div>
           <div class="text-lg font-bold flex items-baseline gap-1.5">
-            <span class="brand-script">MyMoney</span>
-            <span class="text-[11px] font-bold tx-income">PRO</span>
+            <span class="brand-script">Dompet</span>
+            <span class="text-sm font-extrabold tx-income">Berdua</span>
           </div>
-          <div id="drawerVersion" class="text-xs muted mt-0.5">v1.0.0 • Family Edition</div>
+          <div id="drawerVersion" class="text-xs muted mt-0.5">v1.5.0 • Keuangan Keluarga</div>
         </div>
         <button id="btnCloseDrawer" class="p-1.5 rounded-lg hover:opacity-70" aria-label="Tutup menu">
           <i data-lucide="x" class="w-5 h-5"></i>
@@ -549,8 +548,8 @@
        KONFIGURASI UTAMA & CHANGELOG (SATU TEMPAT AGAR MUDAH DI-UPDATE)
        ============================================================ */
     const APP_CONFIG = {
-      name: 'MyMoney Family',
-      version: 'v1.3.0',
+      name: 'Dompet Berdua',
+      version: 'v1.5.0',
       author: '@ainurridhaaa',
       updatedAt: '26 Desember 2026',
       // Whitelist email Google yang diizinkan (otomatis dicek huruf kecil)
@@ -572,6 +571,25 @@
 
     // Tambahkan entri baru di paling atas setiap kali Anda mengupdate fitur
     const CHANGELOG = [
+      {
+        version: 'v1.5.0',
+        date: '26 Des 2026',
+        title: 'Rebranding Resmi ke Dompet Berdua',
+        items: [
+          'Identitas aplikasi resmi diubah menjadi Dompet Berdua (header, menu samping, About, judul halaman, serta nama file export/backup).',
+          'Seluruh data transaksi, budget, dompet, kategori, tema per-user, dan koneksi Firebase tetap aman 100% tanpa reset.'
+        ]
+      },
+      {
+        version: 'v1.4.0',
+        date: '26 Des 2026',
+        title: 'Opsi Hapus Data Terpisah (History vs Semua Data)',
+        items: [
+          'Menu Delete & Reset kini memiliki 2 opsi jelas: Hapus hanya history log uang (transaksi saja) atau Hapus semua data (transaksi, budget, dompet, & kategori).',
+          'Tetap dilengkapi proteksi ganda: ketik kode konfirmasi HAPUS-SEMUA-DATA dan centang persetujuan.',
+          'Tampilan kosong (empty state) yang rapi pada tab Accounts & Categories saat seluruh data dihapus.'
+        ]
+      },
       {
         version: 'v1.3.0',
         date: '26 Des 2026',
@@ -622,7 +640,7 @@
     ];
 
     const THEMES = [
-      { id: 'classic-light', name: 'Classic Light', desc: 'Bersih ala MyMoney Pro', swatch: ['#efefef', '#1a1a1a', '#2e7d32'] },
+      { id: 'classic-light', name: 'Classic Light', desc: 'Bersih, terang & klasik', swatch: ['#efefef', '#1a1a1a', '#2e7d32'] },
       { id: 'midnight-dark', name: 'Midnight Dark', desc: 'Gelap elegan & nyaman malam', swatch: ['#0f172a', '#38bdf8', '#4ade80'] },
       { id: 'soft-pastel', name: 'Soft Pastel', desc: 'Lembut nuansa rose pastel', swatch: ['#fdf2f4', '#be185d', '#f0c8d2'] },
       { id: 'mint-fresh', name: 'Mint Fresh', desc: 'Segar bernuansa hijau mint', swatch: ['#ecfdf5', '#059669', '#a7f3d0'] },
@@ -1359,6 +1377,7 @@
           </div>
 
           <div class="space-y-2.5">
+            ${filteredAcc.length === 0 ? `<div class="surface rounded-2xl border border-theme p-8 text-center text-xs muted">Belum ada dompet. Ketuk <b>+ Tambah Dompet</b> untuk memulai.</div>` : ''}
             ${filteredAcc.map(a => {
               const bal = computeAccountBalance(a.id);
               const ownerLabel = a.owner === 'Bersama' ? 'Bersama' : getUserDisplay(a.owner);
@@ -2401,8 +2420,8 @@
           </div>
 
           <div class="surface-2 rounded-2xl p-4 text-center border border-theme mb-5">
-            <div class="brand-script text-2xl">MyMoney <span class="font-sans text-xs font-extrabold tx-income not-italic">PRO</span></div>
-            <div class="text-xs font-semibold muted mt-0.5">Family Multi-Account Edition</div>
+            <div class="brand-script text-2xl">Dompet <span class="font-sans text-lg font-extrabold tx-income not-italic">Berdua</span></div>
+            <div class="text-xs font-semibold muted mt-0.5">Pencatat Keuangan Keluarga Bersama</div>
             <div class="inline-flex items-center gap-1.5 mt-3 px-3 py-1 rounded-full btn-accent text-xs font-bold">
               <span>Versi ${esc(APP_CONFIG.version)}</span>
             </div>
@@ -2482,7 +2501,7 @@
       document.getElementById('btnBkClose').addEventListener('click', closeModal);
       document.getElementById('btnDoBackup').addEventListener('click', () => {
         const blob = new Blob([JSON.stringify({ app: APP_CONFIG.name, version: APP_CONFIG.version, data, prefs }, null, 2)], { type: 'application/json' });
-        downloadBlob(blob, `mymoney-family-backup-${toIsoDate(new Date())}.json`);
+        downloadBlob(blob, `dompet-berdua-backup-${toIsoDate(new Date())}.json`);
         showToast('File backup JSON diunduh');
       });
       document.getElementById('btnDoRestore').addEventListener('click', () => {
@@ -2503,17 +2522,17 @@
             <button id="btnRstClose" class="p-1 muted"><i data-lucide="x" class="w-5 h-5"></i></button>
           </div>
           <p class="text-xs muted mb-3">
-            Tindakan ini akan <b>menghapus seluruh histori transaksi &amp; budget</b> serta <b>mengenolkan saldo awal dompet</b> (di HP Anda dan HP pasangan jika sedang sync Firebase). Sangat disarankan download <b>Backup JSON</b> terlebih dahulu.
+            Pilih jenis penghapusan di bawah ini (perubahan akan langsung tersinkron ke kedua HP bila Firebase aktif). Disarankan unduh <b>Backup JSON</b> terlebih dahulu.
           </p>
 
           <div class="space-y-2.5 text-xs mb-3">
             <label class="flex items-start gap-2 p-2.5 rounded-xl border border-theme surface-2 cursor-pointer">
-              <input type="radio" name="resetMode" value="fresh" checked class="mt-0.5" />
-              <span><b>Mulai dari awal (Rekomendasi):</b> Hapus semua transaksi &amp; budget, nolkan saldo dompet, tetapi <b>simpan</b> daftar dompet &amp; kategori Anda.</span>
+              <input type="radio" name="resetMode" value="history" checked class="mt-0.5" />
+              <span><b>Hapus hanya history log uang:</b> Menghapus seluruh catatan transaksi (pemasukan, pengeluaran &amp; transfer). <b>Budget, dompet, &amp; kategori tetap tersimpan</b> (saldo kembali ke saldo awal).</span>
             </label>
             <label class="flex items-start gap-2 p-2.5 rounded-xl border border-theme surface-2 cursor-pointer">
-              <input type="radio" name="resetMode" value="demo" class="mt-0.5" />
-              <span><b>Kembalikan ke data contoh:</b> Pulihkan data simulasi bawaan awal.</span>
+              <input type="radio" name="resetMode" value="all" class="mt-0.5" />
+              <span><b>Hapus semua data (Total):</b> Menghapus bersih semua transaksi, budget, daftar dompet, dan kategori agar benar-benar mulai dari kosong.</span>
             </label>
           </div>
 
@@ -2552,15 +2571,16 @@
       document.getElementById('btnRstCancel').addEventListener('click', closeModal);
       btnOk.addEventListener('click', () => {
         if (btnOk.disabled) return;
-        const mode = document.querySelector('input[name="resetMode"]:checked')?.value || 'fresh';
-        if (mode === 'fresh') {
+        const mode = document.querySelector('input[name="resetMode"]:checked')?.value || 'history';
+        if (mode === 'history') {
+          data.transactions = [];
+          showToast('Hanya history log uang yang dihapus');
+        } else {
           data.transactions = [];
           data.budgets = {};
-          data.accounts = data.accounts.map(a => Object.assign({}, a, { initialBalance: 0 }));
-          showToast('Semua histori dihapus. Selamat memulai dari awal!');
-        } else {
-          data = createDefaultData();
-          showToast('Data dikembalikan ke contoh awal');
+          data.accounts = [];
+          data.categories = [];
+          showToast('Semua data berhasil dihapus bersih');
         }
         saveData();
         closeModal();
@@ -2594,7 +2614,7 @@
         ]);
       });
       const csv = rows.map(r => r.map(v => `"${v}"`).join(',')).join('\n');
-      downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8;' }), `mymoney-family-records-${toIsoDate(new Date())}.csv`);
+      downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8;' }), `dompet-berdua-records-${toIsoDate(new Date())}.csv`);
       showToast('CSV berhasil diekspor');
     }
 
@@ -2710,7 +2730,7 @@
     }
 
     document.addEventListener('DOMContentLoaded', () => {
-      document.getElementById('drawerVersion').textContent = `${APP_CONFIG.version} • Family Edition`;
+      document.getElementById('drawerVersion').textContent = `${APP_CONFIG.version} • Keuangan Keluarga`;
       applyActiveUserTheme();
       renderAll();
       initFirebaseIfConfigured();
