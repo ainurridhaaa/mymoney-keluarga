@@ -360,6 +360,19 @@
       font-size: 22px;
       font-weight: 700;
     }
+    .detail-overlay {
+      position: fixed; inset: 0; z-index: 72;
+      background: var(--bg-app); color: var(--text-main);
+      display: none; flex-direction: column;
+      max-width: 520px; margin: 0 auto;
+      box-shadow: 0 0 40px rgba(0,0,0,0.2);
+    }
+    .detail-overlay.open { display: flex; }
+    .print-only { display: none; }
+    @media print {
+      body > *:not(#printReportContainer) { display: none !important; }
+      #printReportContainer { display: block !important; background: #fff !important; color: #111 !important; padding: 16px !important; }
+    }
   </style>
 </head>
 <body>
@@ -529,8 +542,14 @@
     </div>
   </aside>
 
+  <!-- FULL-SCREEN DETAIL VIEW OVERLAY (v1.6.0) -->
+  <div id="detailOverlay" class="detail-overlay" aria-hidden="true"></div>
+
   <!-- FULL-SCREEN TRANSACTION COMPOSER (v1.2.0) -->
   <div id="txOverlay" class="tx-overlay" aria-hidden="true"></div>
+
+  <!-- PRINT REPORT CONTAINER (PDF) -->
+  <div id="printReportContainer" class="print-only"></div>
 
   <!-- GENERIC MODAL -->
   <div id="modalBackdrop" class="modal-backdrop">
@@ -549,7 +568,7 @@
        ============================================================ */
     const APP_CONFIG = {
       name: 'Dompet Berdua',
-      version: 'v1.5.0',
+      version: 'v1.6.0',
       author: '@ainurridhaaa',
       updatedAt: '26 Desember 2026',
       // Whitelist email Google yang diizinkan (otomatis dicek huruf kecil)
@@ -571,6 +590,18 @@
 
     // Tambahkan entri baru di paling atas setiap kali Anda mengupdate fitur
     const CHANGELOG = [
+      {
+        version: 'v1.6.0',
+        date: '27 Des 2026',
+        title: 'Popup Detail, Drill-Down Lengkap & Unduh Laporan Visual',
+        items: [
+          'Popup Detail Transaksi berwarna saat mengetuk transaksi di Records atau halaman detail (tombol Hapus, Edit, Tutup).',
+          'Halaman Category details dari tab Analysis (khusus periode aktif dengan grafik lingkaran proporsi & tombol urutkan NEW TO OLD / OLD TO NEW).',
+          'Halaman Account details dari tab Accounts (riwayat All time per bulan termasuk transfer [Dari > Ke]).',
+          'Halaman Category details dari tab Categories (riwayat All time per bulan).',
+          'Fitur Unduh Laporan Visual di tab Analysis untuk periode Mingguan, Bulanan, 3 Bulan, 6 Bulan, hingga Tahunan dalam format PNG HD (lengkap dengan diagram donat, KPI, top kategori, kontribusi Suami/Istri & saldo dompet) serta PDF / Cetak.'
+        ]
+      },
       {
         version: 'v1.5.0',
         date: '26 Des 2026',
@@ -1097,7 +1128,7 @@
         });
       });
       el.querySelectorAll('[data-edit-tx]').forEach(btn => {
-        btn.addEventListener('click', () => openTxModal(btn.dataset.editTx));
+        btn.addEventListener('click', () => openTxDetailModal(btn.dataset.editTx));
       });
     }
 
@@ -1135,11 +1166,14 @@
         </div>
 
         <div class="p-4">
-          <div class="flex justify-center mb-4">
-            <select id="analysisTypeSelect" class="rounded-xl px-4 py-2 text-sm font-bold border surface">
+          <div class="flex items-center justify-between gap-2 mb-4">
+            <select id="analysisTypeSelect" class="flex-1 rounded-xl px-3.5 py-2 text-xs sm:text-sm font-bold border surface">
               <option value="expense" ${analysisType === 'expense' ? 'selected' : ''}>EXPENSE OVERVIEW</option>
               <option value="income" ${analysisType === 'income' ? 'selected' : ''}>INCOME OVERVIEW</option>
             </select>
+            <button id="btnOpenReportModal" class="shrink-0 flex items-center gap-1.5 text-xs font-bold px-3.5 py-2 rounded-xl btn-accent shadow-sm">
+              <i data-lucide="download" class="w-4 h-4"></i><span>Unduh Laporan</span>
+            </button>
           </div>
 
           ${sorted.length === 0 ? `
@@ -1156,7 +1190,7 @@
 
             <div class="surface rounded-2xl border border-theme divide-y divide-[var(--border)] overflow-hidden">
               ${sorted.map(item => `
-                <div class="flex items-center gap-3 p-3.5">
+                <button type="button" data-analysis-cat="${item.cat.id || ''}" class="w-full text-left flex items-center gap-3 p-3.5 hover:opacity-85 transition">
                   <div class="w-10 h-10 rounded-full flex items-center justify-center shrink-0 text-white" style="background:${item.cat.color};">
                     <i data-lucide="${item.cat.icon}" class="w-5 h-5"></i>
                   </div>
@@ -1170,7 +1204,7 @@
                     </div>
                   </div>
                   <div class="w-12 text-right text-xs font-bold muted shrink-0">${item.pct.toFixed(1)}%</div>
-                </div>
+                </button>
               `).join('')}
             </div>
           `}
@@ -1181,6 +1215,13 @@
         analysisType = e.target.value;
         renderAnalysis();
         lucide.createIcons();
+      });
+      document.getElementById('btnOpenReportModal').addEventListener('click', openReportExportModal);
+      el.querySelectorAll('[data-analysis-cat]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const cid = btn.dataset.analysisCat;
+          if (cid) openCategoryDetailsPeriod(cid, analysisType);
+        });
       });
 
       if (sorted.length > 0 && window.Chart) {
@@ -1383,7 +1424,7 @@
               const ownerLabel = a.owner === 'Bersama' ? 'Bersama' : getUserDisplay(a.owner);
               return `
                 <div class="surface rounded-2xl border border-theme p-3.5 flex items-center justify-between gap-3">
-                  <div class="flex items-center gap-3 min-w-0">
+                  <button type="button" data-open-acc-detail="${a.id}" class="flex-1 flex items-center gap-3 min-w-0 text-left hover:opacity-80 transition">
                     <div class="w-11 h-11 rounded-xl flex items-center justify-center text-white shrink-0" style="background:${a.color || '#4f46e5'};">
                       <i data-lucide="${a.icon || 'wallet'}" class="w-5 h-5"></i>
                     </div>
@@ -1394,8 +1435,8 @@
                       </div>
                       <div class="text-xs muted mt-0.5">Balance: <span class="font-bold ${bal < 0 ? 'tx-expense' : 'tx-income'}">${formatRp(bal)}</span></div>
                     </div>
-                  </div>
-                  <button data-edit-acc="${a.id}" class="p-2 rounded-lg hover:opacity-70 muted" aria-label="Edit dompet">
+                  </button>
+                  <button data-edit-acc="${a.id}" class="p-2 rounded-lg hover:opacity-70 muted shrink-0" aria-label="Edit dompet">
                     <i data-lucide="more-horizontal" class="w-5 h-5"></i>
                   </button>
                 </div>
@@ -1413,8 +1454,11 @@
           lucide.createIcons();
         });
       });
+      el.querySelectorAll('[data-open-acc-detail]').forEach(btn => {
+        btn.addEventListener('click', () => openAccountDetails(btn.dataset.openAccDetail));
+      });
       el.querySelectorAll('[data-edit-acc]').forEach(btn => {
-        btn.addEventListener('click', () => openAccountModal(btn.dataset.editAcc));
+        btn.addEventListener('click', (e) => { e.stopPropagation(); openAccountModal(btn.dataset.editAcc); });
       });
     }
 
@@ -1435,13 +1479,13 @@
           <div class="surface rounded-2xl border border-theme divide-y divide-[var(--border)] overflow-hidden">
             ${items.map(c => `
               <div class="flex items-center justify-between px-3.5 py-2.5">
-                <div class="flex items-center gap-3 min-w-0">
+                <button type="button" data-open-cat-detail="${c.id}" class="flex-1 flex items-center gap-3 min-w-0 text-left hover:opacity-80 transition">
                   <div class="w-9 h-9 rounded-full flex items-center justify-center text-white shrink-0" style="background:${c.color};">
                     <i data-lucide="${c.icon}" class="w-4 h-4"></i>
                   </div>
                   <span class="font-medium text-sm truncate">${esc(c.name)}</span>
-                </div>
-                <button data-edit-cat="${c.id}" class="p-1.5 rounded-lg hover:opacity-70 muted" aria-label="Edit kategori">
+                </button>
+                <button data-edit-cat="${c.id}" class="p-1.5 rounded-lg hover:opacity-70 muted shrink-0" aria-label="Edit kategori">
                   <i data-lucide="more-horizontal" class="w-5 h-5"></i>
                 </button>
               </div>
@@ -1460,8 +1504,11 @@
       el.querySelectorAll('[data-add-cat-type]').forEach(btn => {
         btn.addEventListener('click', () => openCategoryModal(null, btn.dataset.addCatType));
       });
+      el.querySelectorAll('[data-open-cat-detail]').forEach(btn => {
+        btn.addEventListener('click', () => openCategoryDetailsAllTime(btn.dataset.openCatDetail));
+      });
       el.querySelectorAll('[data-edit-cat]').forEach(btn => {
-        btn.addEventListener('click', () => openCategoryModal(btn.dataset.editCat));
+        btn.addEventListener('click', (e) => { e.stopPropagation(); openCategoryModal(btn.dataset.editCat); });
       });
     }
 
@@ -1497,6 +1544,804 @@
     }
     function closeModal() {
       document.getElementById('modalBackdrop').classList.remove('open');
+    }
+
+    /* ============================================================
+       v1.6.0 — POPUP DETAIL TRANSAKSI, DRILL-DOWN & LAPORAN VISUAL
+       ============================================================ */
+    let activeDetailRefresh = null;
+
+    function closeDetailOverlay() {
+      const ov = document.getElementById('detailOverlay');
+      if (ov) {
+        ov.classList.remove('open');
+        ov.setAttribute('aria-hidden', 'true');
+        ov.innerHTML = '';
+      }
+      activeDetailRefresh = null;
+    }
+
+    function openTxDetailModal(txId) {
+      const t = data.transactions.find(x => x.id === txId);
+      if (!t) return;
+      const isTransfer = t.type === 'transfer';
+      const isIncome = t.type === 'income';
+      const headerBg = isTransfer ? '#1565c0' : (isIncome ? '#2e7d32' : '#c62828');
+      const typeLabel = isTransfer ? 'TRANSFER' : (isIncome ? 'INCOME' : 'EXPENSE');
+      const amtText = isTransfer ? formatRp(t.amount) : (isIncome ? `+${formatRp(t.amount)}` : `-${formatRp(t.amount)}`);
+      const acc = getAccount(t.accountId);
+      const toAcc = getAccount(t.toAccountId);
+      const cat = getCategory(t.categoryId);
+      const datePretty = `${formatDisplayDate(t.date)}${t.time ? ' ' + formatTime12(t.time) : ''}`;
+
+      openModal(`
+        <div class="overflow-hidden rounded-t-[20px] sm:rounded-[20px]">
+          <!-- Header berwarna sesuai tipe -->
+          <div class="text-white px-5 pt-4 pb-5" style="background:${headerBg};">
+            <div class="flex items-center justify-between mb-4">
+              <button type="button" id="dtCloseBtn" class="p-1.5 rounded-full hover:bg-white/15" aria-label="Tutup">
+                <i data-lucide="x" class="w-6 h-6"></i>
+              </button>
+              <div class="flex items-center gap-1">
+                <button type="button" id="dtDeleteBtn" class="p-1.5 rounded-full hover:bg-white/15" aria-label="Hapus">
+                  <i data-lucide="trash-2" class="w-5 h-5"></i>
+                </button>
+                <button type="button" id="dtEditBtn" class="p-1.5 rounded-full hover:bg-white/15" aria-label="Edit">
+                  <i data-lucide="pencil" class="w-5 h-5"></i>
+                </button>
+              </div>
+            </div>
+            <div class="text-center">
+              <div class="text-xs font-bold tracking-widest opacity-90">${typeLabel}</div>
+              <div class="text-3xl font-extrabold tracking-tight mt-1">${amtText}</div>
+            </div>
+            <div class="text-right text-[11px] opacity-90 mt-3">${esc(datePretty)}</div>
+          </div>
+
+          <!-- Isi detail -->
+          <div class="p-5 space-y-3.5 text-sm surface">
+            <div class="flex items-center gap-3">
+              <div class="w-20 text-xs font-semibold muted shrink-0">${isTransfer ? 'From' : 'Account'}</div>
+              <div class="flex items-center gap-2 px-3 py-1.5 rounded-xl border border-theme surface-2 font-semibold">
+                <div class="w-6 h-6 rounded-md flex items-center justify-center text-white shrink-0" style="background:${acc?.color || '#4f46e5'};">
+                  <i data-lucide="${acc?.icon || 'wallet'}" class="w-3.5 h-3.5"></i>
+                </div>
+                <span>${esc(acc?.name || '-')}</span>
+              </div>
+            </div>
+
+            ${isTransfer ? `
+              <div class="flex items-center gap-3">
+                <div class="w-20 text-xs font-semibold muted shrink-0">To</div>
+                <div class="flex items-center gap-2 px-3 py-1.5 rounded-xl border border-theme surface-2 font-semibold">
+                  <div class="w-6 h-6 rounded-md flex items-center justify-center text-white shrink-0" style="background:${toAcc?.color || '#1565c0'};">
+                    <i data-lucide="${toAcc?.icon || 'wallet'}" class="w-3.5 h-3.5"></i>
+                  </div>
+                  <span>${esc(toAcc?.name || '-')}</span>
+                </div>
+              </div>
+            ` : `
+              <div class="flex items-center gap-3">
+                <div class="w-20 text-xs font-semibold muted shrink-0">Category</div>
+                <div class="flex items-center gap-2 px-3 py-1.5 rounded-xl border border-theme surface-2 font-semibold">
+                  <div class="w-6 h-6 rounded-full flex items-center justify-center text-white shrink-0" style="background:${cat?.color || '#64748b'};">
+                    <i data-lucide="${cat?.icon || 'tag'}" class="w-3.5 h-3.5"></i>
+                  </div>
+                  <span>${esc(cat?.name || '-')}</span>
+                </div>
+              </div>
+            `}
+
+            <div class="flex items-center gap-3">
+              <div class="w-20 text-xs font-semibold muted shrink-0">Dicatat</div>
+              <span class="text-xs font-bold px-2.5 py-1 rounded-full ${getOwnerBadgeClass(t.recordedBy)}">${esc(getUserDisplay(t.recordedBy))}</span>
+            </div>
+
+            ${t.note ? `
+              <div class="pt-3 border-t border-theme text-center text-sm muted italic">
+                ${esc(t.note)}
+              </div>
+            ` : ''}
+          </div>
+        </div>
+      `);
+
+      document.getElementById('dtCloseBtn').addEventListener('click', closeModal);
+      document.getElementById('dtEditBtn').addEventListener('click', () => {
+        closeModal();
+        openTxModal(t.id);
+      });
+      document.getElementById('dtDeleteBtn').addEventListener('click', () => {
+        openModal(`
+          <div class="p-5">
+            <div class="font-bold text-base tx-expense mb-2">Hapus Transaksi Ini?</div>
+            <div class="text-xs muted mb-4">${esc(typeLabel)} • <b>${amtText}</b> pada ${esc(datePretty)}.</div>
+            <div class="flex gap-2">
+              <button type="button" id="cfDelCancel" class="flex-1 py-2.5 rounded-xl font-bold surface-2 border border-theme text-sm">Batal</button>
+              <button type="button" id="cfDelOk" class="flex-1 py-2.5 rounded-xl font-bold text-white text-sm" style="background:var(--expense);">Hapus</button>
+            </div>
+          </div>
+        `);
+        document.getElementById('cfDelCancel').addEventListener('click', () => openTxDetailModal(t.id));
+        document.getElementById('cfDelOk').addEventListener('click', () => {
+          data.transactions = data.transactions.filter(x => x.id !== t.id);
+          saveData();
+          closeModal();
+          renderAll();
+          if (typeof activeDetailRefresh === 'function') activeDetailRefresh();
+          showToast('Transaksi dihapus');
+        });
+      });
+    }
+
+    function formatMonthHeader(dateIso) {
+      const [y, m] = (dateIso || '2026-01').split('-').map(Number);
+      return `${MONTHS_EN[(m || 1) - 1]}, ${y}`;
+    }
+
+    function sortTxList(list, dir) {
+      return [...list].sort((a, b) => {
+        const ka = `${a.date} ${a.time || '00:00'} ${a.id}`;
+        const kb = `${b.date} ${b.time || '00:00'} ${b.id}`;
+        return dir === 'OLD' ? ka.localeCompare(kb) : kb.localeCompare(ka);
+      });
+    }
+
+    function openCategoryDetailsPeriod(catId, typeKey) {
+      const cat = getCategory(catId);
+      if (!cat) return;
+      let sortDir = 'NEW';
+
+      const render = () => {
+        activeDetailRefresh = render;
+        const { label } = getPeriodRange();
+        const periodList = getFilteredTransactions(true, false).filter(t => t.type === typeKey);
+        const totalAll = periodList.reduce((s, t) => s + (Number(t.amount) || 0), 0);
+        const items = sortTxList(periodList.filter(t => t.categoryId === catId), sortDir);
+        const catTotal = items.reduce((s, t) => s + (Number(t.amount) || 0), 0);
+        const pct = totalAll > 0 ? (catTotal / totalAll * 100) : 0;
+
+        // SVG mini pie wedge
+        const deg = Math.min(359.99, pct * 3.6);
+        const rad = (deg - 90) * Math.PI / 180;
+        const x = 44 + 40 * Math.cos(rad);
+        const y = 44 + 40 * Math.sin(rad);
+        const largeArc = deg > 180 ? 1 : 0;
+        const wedgePath = pct >= 99.9
+          ? `<circle cx="44" cy="44" r="40" fill="${cat.color}" />`
+          : (pct <= 0 ? '' : `<path d="M44,44 L44,4 A40,40 0 ${largeArc},1 ${x.toFixed(2)},${y.toFixed(2)} Z" fill="${cat.color}" />`);
+
+        const ov = document.getElementById('detailOverlay');
+        ov.innerHTML = `
+          <div class="header-bg border-b border-theme px-4 h-14 flex items-center gap-3 shrink-0">
+            <button type="button" id="detBackBtn" class="p-1.5 rounded-lg hover:opacity-75"><i data-lucide="x" class="w-6 h-6"></i></button>
+            <div class="min-w-0">
+              <div class="font-bold text-base leading-tight">Category details</div>
+              <div class="text-[11px] muted truncate">Time selected: ${esc(label)}</div>
+            </div>
+          </div>
+          <div class="flex-1 overflow-y-auto p-4 space-y-4">
+            <div class="flex items-center gap-4">
+              <svg width="88" height="88" viewBox="0 0 88 88" class="shrink-0">
+                <circle cx="44" cy="44" r="40" fill="none" stroke="var(--text-main)" stroke-width="1.5" />
+                ${wedgePath}
+              </svg>
+              <div class="min-w-0">
+                <div class="flex items-center gap-2.5">
+                  <div class="w-9 h-9 rounded-full flex items-center justify-center text-white shrink-0" style="background:${cat.color};">
+                    <i data-lucide="${cat.icon}" class="w-5 h-5"></i>
+                  </div>
+                  <span class="font-bold text-base truncate">${esc(cat.name)}</span>
+                </div>
+                <div class="flex items-baseline gap-2 mt-2">
+                  <span class="text-2xl font-extrabold">${pct.toFixed(2)}%</span>
+                  <span class="text-[11px] muted leading-tight">of total ${typeKey === 'expense' ? 'expense' : 'income'} in this period</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="text-center text-sm font-semibold py-1">
+              ${typeKey === 'expense' ? 'Expense' : 'Income'} in this period:
+              <span class="font-extrabold ${typeKey === 'expense' ? 'tx-expense' : 'tx-income'}">${typeKey === 'expense' ? '-' : '+'}${formatRp(catTotal)}</span>
+            </div>
+
+            <div class="flex items-center justify-between border-b border-theme pb-2">
+              <div class="font-bold text-sm">Records (${items.length})</div>
+              <button type="button" id="detSortBtn" class="flex items-center gap-1.5 text-xs font-bold px-2.5 py-1 rounded-lg surface-2 border border-theme">
+                <i data-lucide="arrow-up-down" class="w-3.5 h-3.5"></i>
+                <span>${sortDir === 'NEW' ? 'NEW TO OLD' : 'OLD TO NEW'}</span>
+              </button>
+            </div>
+
+            <div class="space-y-1">
+              ${items.length === 0 ? `<div class="text-center text-xs muted py-8">Belum ada transaksi di periode ini.</div>` : items.map(t => {
+                const acc = getAccount(t.accountId);
+                const [yy, mm, dd] = t.date.split('-').map(Number);
+                return `
+                  <button type="button" data-det-tx="${t.id}" class="w-full flex items-center justify-between py-2.5 px-2 rounded-xl hover:opacity-80 text-left">
+                    <div class="flex items-center gap-2 text-xs min-w-0">
+                      <span class="font-medium muted shrink-0">${MONTHS_SHORT[mm - 1]} ${String(dd).padStart(2, '0')}</span>
+                      ${t.time ? `<span class="text-[10px] muted shrink-0">${esc(formatTime12(t.time))}</span>` : ''}
+                      <span class="font-bold truncate">${esc(acc?.name || '-')}</span>
+                    </div>
+                    <span class="text-sm font-bold shrink-0 ${typeKey === 'expense' ? 'tx-expense' : 'tx-income'}">${typeKey === 'expense' ? '-' : '+'}${formatRp(t.amount)}</span>
+                  </button>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        `;
+        ov.classList.add('open');
+        ov.setAttribute('aria-hidden', 'false');
+        if (window.lucide) lucide.createIcons();
+
+        document.getElementById('detBackBtn').addEventListener('click', closeDetailOverlay);
+        document.getElementById('detSortBtn').addEventListener('click', () => { sortDir = sortDir === 'NEW' ? 'OLD' : 'NEW'; render(); });
+        ov.querySelectorAll('[data-det-tx]').forEach(b => b.addEventListener('click', () => openTxDetailModal(b.dataset.detTx)));
+      };
+      render();
+    }
+
+    function openAccountDetails(accId) {
+      const acc = getAccount(accId);
+      if (!acc) return;
+      let sortDir = 'NEW';
+
+      const render = () => {
+        activeDetailRefresh = render;
+        const bal = computeAccountBalance(accId);
+        const list = sortTxList(
+          data.transactions.filter(t => t.accountId === accId || t.toAccountId === accId),
+          sortDir
+        );
+
+        // Group by month
+        const groups = {};
+        list.forEach(t => {
+          const mk = t.date.slice(0, 7);
+          if (!groups[mk]) groups[mk] = [];
+          groups[mk].push(t);
+        });
+        const monthKeys = Object.keys(groups).sort((a, b) => sortDir === 'OLD' ? a.localeCompare(b) : b.localeCompare(a));
+
+        const ov = document.getElementById('detailOverlay');
+        ov.innerHTML = `
+          <div class="header-bg border-b border-theme px-4 h-14 flex items-center gap-3 shrink-0">
+            <button type="button" id="detBackBtn" class="p-1.5 rounded-lg hover:opacity-75"><i data-lucide="x" class="w-6 h-6"></i></button>
+            <div class="min-w-0">
+              <div class="font-bold text-base leading-tight">Account details</div>
+              <div class="text-[11px] muted">Records: All time</div>
+            </div>
+          </div>
+          <div class="flex-1 overflow-y-auto p-4 space-y-4">
+            <div class="flex items-center gap-3.5">
+              <div class="w-12 h-12 rounded-2xl flex items-center justify-center text-white shrink-0" style="background:${acc.color || '#4f46e5'};">
+                <i data-lucide="${acc.icon || 'wallet'}" class="w-6 h-6"></i>
+              </div>
+              <div class="min-w-0">
+                <div class="font-bold text-base truncate">${esc(acc.name)}</div>
+                <div class="text-sm font-semibold">Account balance: <span class="font-extrabold ${bal < 0 ? 'tx-expense' : 'tx-income'}">${formatRp(bal)}</span></div>
+              </div>
+            </div>
+
+            <div class="surface-2 border border-theme rounded-xl px-3.5 py-2.5 flex items-center gap-2.5 text-xs muted">
+              <i data-lucide="info" class="w-4 h-4 shrink-0"></i>
+              <span>Statistik bulanan, mingguan, dan harian tersedia di tab Analysis.</span>
+            </div>
+
+            <div class="flex items-center justify-between border-b border-theme pb-2">
+              <div class="font-bold text-xs sm:text-sm">Total ${list.length} records in this account</div>
+              <button type="button" id="detSortBtn" class="flex items-center gap-1.5 text-xs font-bold px-2.5 py-1 rounded-lg surface-2 border border-theme shrink-0">
+                <i data-lucide="arrow-up-down" class="w-3.5 h-3.5"></i>
+                <span>${sortDir === 'NEW' ? 'NEW TO OLD' : 'OLD TO NEW'}</span>
+              </button>
+            </div>
+
+            ${monthKeys.length === 0 ? `<div class="text-center text-xs muted py-8">Belum ada riwayat di dompet ini.</div>` : monthKeys.map(mk => `
+              <div class="space-y-1">
+                <div class="text-xs font-extrabold border-b border-theme pb-1">${formatMonthHeader(mk + '-01')}</div>
+                ${groups[mk].map(t => {
+                  const isTr = t.type === 'transfer';
+                  const cat = getCategory(t.categoryId);
+                  const fromAcc = getAccount(t.accountId);
+                  const toAcc = getAccount(t.toAccountId);
+                  const [yy, mm, dd] = t.date.split('-').map(Number);
+                  const title = isTr ? `[${fromAcc?.name || '?'} > ${toAcc?.name || '?'}]` : (cat?.name || 'Lainnya');
+                  const amtCls = isTr ? 'tx-transfer' : (t.type === 'expense' ? 'tx-expense' : 'tx-income');
+                  const amtTxt = isTr ? formatRp(t.amount) : (t.type === 'expense' ? `-${formatRp(t.amount)}` : `+${formatRp(t.amount)}`);
+                  return `
+                    <button type="button" data-det-tx="${t.id}" class="w-full flex items-center justify-between gap-2 py-2 px-1 rounded-xl hover:opacity-80 text-left">
+                      <div class="flex items-center gap-2.5 min-w-0">
+                        <div class="w-8 h-8 rounded-full flex items-center justify-center text-white shrink-0" style="background:${isTr ? '#1565c0' : (cat?.color || '#64748b')};">
+                          <i data-lucide="${isTr ? 'arrow-left-right' : (cat?.icon || 'tag')}" class="w-4 h-4"></i>
+                        </div>
+                        <span class="font-semibold text-sm truncate">${esc(title)}</span>
+                      </div>
+                      <div class="flex items-center gap-2 shrink-0">
+                        <span class="text-sm font-bold ${amtCls}">${amtTxt}</span>
+                        <span class="text-[11px] muted w-12 text-right">${MONTHS_SHORT[mm - 1]} ${String(dd).padStart(2, '0')}</span>
+                      </div>
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+            `).join('')}
+          </div>
+        `;
+        ov.classList.add('open');
+        ov.setAttribute('aria-hidden', 'false');
+        if (window.lucide) lucide.createIcons();
+
+        document.getElementById('detBackBtn').addEventListener('click', closeDetailOverlay);
+        document.getElementById('detSortBtn').addEventListener('click', () => { sortDir = sortDir === 'NEW' ? 'OLD' : 'NEW'; render(); });
+        ov.querySelectorAll('[data-det-tx]').forEach(b => b.addEventListener('click', () => openTxDetailModal(b.dataset.detTx)));
+      };
+      render();
+    }
+
+    function openCategoryDetailsAllTime(catId) {
+      const cat = getCategory(catId);
+      if (!cat) return;
+      let sortDir = 'NEW';
+
+      const render = () => {
+        activeDetailRefresh = render;
+        const list = sortTxList(data.transactions.filter(t => t.categoryId === catId), sortDir);
+        const groups = {};
+        list.forEach(t => {
+          const mk = t.date.slice(0, 7);
+          if (!groups[mk]) groups[mk] = [];
+          groups[mk].push(t);
+        });
+        const monthKeys = Object.keys(groups).sort((a, b) => sortDir === 'OLD' ? a.localeCompare(b) : b.localeCompare(a));
+
+        const ov = document.getElementById('detailOverlay');
+        ov.innerHTML = `
+          <div class="header-bg border-b border-theme px-4 h-14 flex items-center gap-3 shrink-0">
+            <button type="button" id="detBackBtn" class="p-1.5 rounded-lg hover:opacity-75"><i data-lucide="x" class="w-6 h-6"></i></button>
+            <div class="min-w-0">
+              <div class="font-bold text-base leading-tight">Category details</div>
+              <div class="text-[11px] muted">Records: All time</div>
+            </div>
+          </div>
+          <div class="flex-1 overflow-y-auto p-4 space-y-4">
+            <div class="flex items-center gap-3.5">
+              <div class="w-12 h-12 rounded-full flex items-center justify-center text-white shrink-0" style="background:${cat.color};">
+                <i data-lucide="${cat.icon}" class="w-6 h-6"></i>
+              </div>
+              <div class="min-w-0">
+                <div class="font-bold text-base truncate">${esc(cat.name)}</div>
+                <div class="text-xs muted font-medium">${cat.type === 'expense' ? 'Expense category' : 'Income category'}</div>
+              </div>
+            </div>
+
+            <div class="surface-2 border border-theme rounded-xl px-3.5 py-2.5 flex items-center gap-2.5 text-xs muted">
+              <i data-lucide="info" class="w-4 h-4 shrink-0"></i>
+              <span>Statistik bulanan, mingguan, dan harian tersedia di tab Analysis.</span>
+            </div>
+
+            <div class="flex items-center justify-between border-b border-theme pb-2">
+              <div class="font-bold text-xs sm:text-sm">Total ${list.length} records in this category</div>
+              <button type="button" id="detSortBtn" class="flex items-center gap-1.5 text-xs font-bold px-2.5 py-1 rounded-lg surface-2 border border-theme shrink-0">
+                <i data-lucide="arrow-up-down" class="w-3.5 h-3.5"></i>
+                <span>${sortDir === 'NEW' ? 'NEW TO OLD' : 'OLD TO NEW'}</span>
+              </button>
+            </div>
+
+            ${monthKeys.length === 0 ? `<div class="text-center text-xs muted py-8">Belum ada riwayat di kategori ini.</div>` : monthKeys.map(mk => `
+              <div class="space-y-1">
+                <div class="text-xs font-extrabold border-b border-theme pb-1">${formatMonthHeader(mk + '-01')}</div>
+                ${groups[mk].map(t => {
+                  const acc = getAccount(t.accountId);
+                  const [yy, mm, dd] = t.date.split('-').map(Number);
+                  return `
+                    <button type="button" data-det-tx="${t.id}" class="w-full flex items-center justify-between py-2.5 px-1 rounded-xl hover:opacity-80 text-left">
+                      <div class="flex items-center gap-2 text-xs min-w-0">
+                        <span class="font-medium muted shrink-0">${MONTHS_SHORT[mm - 1]} ${String(dd).padStart(2, '0')}</span>
+                        ${t.time ? `<span class="text-[10px] muted shrink-0">${esc(formatTime12(t.time))}</span>` : ''}
+                        <span class="font-bold truncate">${esc(acc?.name || '-')}</span>
+                      </div>
+                      <span class="text-sm font-bold shrink-0 ${t.type === 'expense' ? 'tx-expense' : 'tx-income'}">${t.type === 'expense' ? '-' : '+'}${formatRp(t.amount)}</span>
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+            `).join('')}
+          </div>
+        `;
+        ov.classList.add('open');
+        ov.setAttribute('aria-hidden', 'false');
+        if (window.lucide) lucide.createIcons();
+
+        document.getElementById('detBackBtn').addEventListener('click', closeDetailOverlay);
+        document.getElementById('detSortBtn').addEventListener('click', () => { sortDir = sortDir === 'NEW' ? 'OLD' : 'NEW'; render(); });
+        ov.querySelectorAll('[data-det-tx]').forEach(b => b.addEventListener('click', () => openTxDetailModal(b.dataset.detTx)));
+      };
+      render();
+    }
+
+    /* ---------- Unduh Laporan Visual (PNG HD & PDF) ---------- */
+    function computeReportStats(rangeMode, userScope) {
+      const y = currentDate.getFullYear();
+      const m = currentDate.getMonth();
+      const d = currentDate.getDate();
+      let start, end, label;
+      if (rangeMode === 'WEEKLY') {
+        const dow = (currentDate.getDay() + 6) % 7;
+        start = new Date(y, m, d - dow);
+        end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 6);
+        label = `Mingguan (${MONTHS_SHORT[start.getMonth()]} ${start.getDate()} - ${MONTHS_SHORT[end.getMonth()]} ${end.getDate()}, ${end.getFullYear()})`;
+      } else if (rangeMode === '3M') {
+        start = new Date(y, m - 2, 1);
+        end = new Date(y, m + 1, 0);
+        label = `3 Bulan (${MONTHS_SHORT[start.getMonth()]} ${start.getFullYear()} - ${MONTHS_SHORT[end.getMonth()]} ${end.getFullYear()})`;
+      } else if (rangeMode === '6M') {
+        start = new Date(y, m - 5, 1);
+        end = new Date(y, m + 1, 0);
+        label = `6 Bulan (${MONTHS_SHORT[start.getMonth()]} ${start.getFullYear()} - ${MONTHS_SHORT[end.getMonth()]} ${end.getFullYear()})`;
+      } else if (rangeMode === 'YEARLY') {
+        start = new Date(y, 0, 1);
+        end = new Date(y, 11, 31);
+        label = `Tahunan (${y})`;
+      } else {
+        start = new Date(y, m, 1);
+        end = new Date(y, m + 1, 0);
+        label = `Bulanan (${MONTHS_EN[m]} ${y})`;
+      }
+      const sIso = toIsoDate(start), eIso = toIsoDate(end);
+      const txs = data.transactions.filter(t => {
+        if (t.date < sIso || t.date > eIso) return false;
+        if (userScope !== 'ALL' && t.recordedBy !== userScope) return false;
+        return true;
+      });
+      let income = 0, expense = 0, suamiExp = 0, istriExp = 0;
+      const byCat = {};
+      txs.forEach(t => {
+        const amt = Number(t.amount) || 0;
+        if (t.type === 'income') income += amt;
+        if (t.type === 'expense') {
+          expense += amt;
+          if (t.recordedBy === 'Suami') suamiExp += amt;
+          if (t.recordedBy === 'Istri') istriExp += amt;
+        }
+        if (t.type === analysisType) {
+          byCat[t.categoryId] = (byCat[t.categoryId] || 0) + amt;
+        }
+      });
+      const focusTotal = Object.values(byCat).reduce((a, b) => a + b, 0);
+      const topCats = Object.entries(byCat)
+        .map(([cid, amount]) => {
+          const cat = getCategory(cid) || { name: 'Lainnya', color: '#64748b' };
+          return { name: cat.name, color: cat.color, amount, pct: focusTotal > 0 ? amount / focusTotal * 100 : 0 };
+        })
+        .sort((a, b) => b.amount - a.amount)
+        .slice(0, 6);
+      const accounts = data.accounts.map(a => ({ name: a.name, owner: a.owner, balance: computeAccountBalance(a.id) }));
+      const net = income - expense;
+      const saveRate = income > 0 ? Math.max(0, (net / income) * 100) : 0;
+      return { label, rangeMode, userScope, txCount: txs.length, income, expense, net, saveRate, focusTotal, topCats, suamiExp, istriExp, accounts };
+    }
+
+    function openReportExportModal() {
+      let rangeMode = 'MONTHLY';
+      let userScope = 'ALL';
+
+      const render = () => {
+        const st = computeReportStats(rangeMode, userScope);
+        openModal(`
+          <div class="p-5">
+            <div class="flex items-center justify-between mb-3">
+              <div class="font-bold text-base">Unduh Laporan Visual</div>
+              <button type="button" id="repClose" class="p-1 muted"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <div class="space-y-3 text-xs">
+              <div>
+                <div class="font-bold muted mb-1.5">Periode Laporan</div>
+                <div class="grid grid-cols-3 gap-1.5">
+                  ${[['WEEKLY','Mingguan'],['MONTHLY','Bulanan'],['3M','3 Bulan'],['6M','6 Bulan'],['YEARLY','Tahunan']].map(([k,l]) => `
+                    <button type="button" data-rep-range="${k}" class="py-2 rounded-xl font-bold border ${rangeMode === k ? 'btn-accent border-transparent' : 'surface-2 border-theme muted'}">${l}</button>
+                  `).join('')}
+                </div>
+              </div>
+              <div>
+                <div class="font-bold muted mb-1.5">Filter Pencatat</div>
+                <div class="grid grid-cols-3 gap-1.5">
+                  ${['ALL','Suami','Istri'].map(r => `
+                    <button type="button" data-rep-user="${r}" class="py-1.5 rounded-xl font-bold border ${userScope === r ? 'btn-accent border-transparent' : 'surface-2 border-theme muted'}">${r === 'ALL' ? 'Semua' : esc(getUserDisplay(r))}</button>
+                  `).join('')}
+                </div>
+              </div>
+
+              <div class="surface-2 border border-theme rounded-2xl p-3.5 space-y-2">
+                <div class="flex justify-between items-center">
+                  <span class="font-bold text-xs">${esc(st.label)}</span>
+                  <span class="muted">${st.txCount} transaksi</span>
+                </div>
+                <div class="grid grid-cols-3 gap-2 text-center pt-1">
+                  <div class="surface rounded-xl p-2 border border-theme">
+                    <div class="text-[9px] muted font-bold">PEMASUKAN</div>
+                    <div class="text-[11px] font-extrabold tx-income mt-0.5">${formatRp(st.income)}</div>
+                  </div>
+                  <div class="surface rounded-xl p-2 border border-theme">
+                    <div class="text-[9px] muted font-bold">PENGELUARAN</div>
+                    <div class="text-[11px] font-extrabold tx-expense mt-0.5">${formatRp(st.expense)}</div>
+                  </div>
+                  <div class="surface rounded-xl p-2 border border-theme">
+                    <div class="text-[9px] muted font-bold">SELISIH</div>
+                    <div class="text-[11px] font-extrabold mt-0.5 ${st.net < 0 ? 'tx-expense' : 'tx-income'}">${formatRp(st.net)}</div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-2 gap-2 pt-1">
+                <button type="button" id="btnExportPng" class="py-3 rounded-xl font-bold btn-accent flex items-center justify-center gap-1.5 text-xs">
+                  <i data-lucide="image" class="w-4 h-4"></i><span>Download PNG</span>
+                </button>
+                <button type="button" id="btnExportPdf" class="py-3 rounded-xl font-bold surface-2 border border-theme flex items-center justify-center gap-1.5 text-xs">
+                  <i data-lucide="file-text" class="w-4 h-4"></i><span>Simpan PDF</span>
+                </button>
+              </div>
+              <div class="text-[10px] muted text-center">Gambar PNG berisi diagram donat, top kategori, kontribusi ${esc(getUserDisplay('Suami'))}/${esc(getUserDisplay('Istri'))} &amp; saldo dompet.</div>
+            </div>
+          </div>
+        `);
+        document.getElementById('repClose').addEventListener('click', closeModal);
+        document.querySelectorAll('[data-rep-range]').forEach(b => b.addEventListener('click', () => { rangeMode = b.dataset.repRange; render(); }));
+        document.querySelectorAll('[data-rep-user]').forEach(b => b.addEventListener('click', () => { userScope = b.dataset.repUser; render(); }));
+        document.getElementById('btnExportPng').addEventListener('click', () => downloadVisualReportPng(st));
+        document.getElementById('btnExportPdf').addEventListener('click', () => printVisualReportPdf(st));
+      };
+      render();
+    }
+
+    function roundRect(ctx, x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.lineTo(x + w - r, y);
+      ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+      ctx.lineTo(x + w, y + h - r);
+      ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+      ctx.lineTo(x + r, y + h);
+      ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+      ctx.lineTo(x, y + r);
+      ctx.quadraticCurveTo(x, y, x + r, y);
+      ctx.closePath();
+    }
+
+    function downloadVisualReportPng(st) {
+      const W = 1080;
+      const catH = Math.max(1, st.topCats.length) * 62;
+      const accRows = Math.ceil(Math.max(1, st.accounts.length) / 2);
+      const H = 980 + catH + accRows * 78;
+      const cv = document.createElement('canvas');
+      cv.width = W; cv.height = H;
+      const ctx = cv.getContext('2d');
+
+      // Background
+      ctx.fillStyle = '#f3f4f6';
+      ctx.fillRect(0, 0, W, H);
+
+      // Header Banner
+      const grad = ctx.createLinearGradient(0, 0, W, 220);
+      grad.addColorStop(0, '#0f172a');
+      grad.addColorStop(1, '#1e3a5f');
+      ctx.fillStyle = grad;
+      roundRect(ctx, 40, 36, W - 80, 185, 28);
+      ctx.fill();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 46px Inter, sans-serif';
+      ctx.fillText('Dompet Berdua', 80, 108);
+      ctx.fillStyle = '#86efac';
+      ctx.font = 'bold 24px Inter, sans-serif';
+      ctx.fillText('LAPORAN ANALISA KEUANGAN', 80, 146);
+      ctx.fillStyle = '#cbd5e1';
+      ctx.font = '22px Inter, sans-serif';
+      ctx.fillText(`${st.label}  •  Filter: ${st.userScope === 'ALL' ? 'Semua' : getUserDisplay(st.userScope)}`, 80, 186);
+
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#e2e8f0';
+      ctx.font = 'bold 22px Inter, sans-serif';
+      ctx.fillText(APP_CONFIG.author, W - 80, 106);
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '18px Inter, sans-serif';
+      ctx.fillText(`Dicetak: ${formatDisplayDate(toIsoDate(new Date()))}`, W - 80, 140);
+      ctx.fillText(`${st.txCount} transaksi`, W - 80, 170);
+      ctx.textAlign = 'left';
+
+      // 3 KPI cards
+      const kpiY = 250, kpiW = (W - 80 - 40) / 3, kpiH = 128;
+      const kpis = [
+        { title: 'TOTAL PEMASUKAN', val: formatRp(st.income), col: '#15803d', bg: '#ffffff' },
+        { title: 'TOTAL PENGELUARAN', val: formatRp(st.expense), col: '#b91c1c', bg: '#ffffff' },
+        { title: 'SELISIH BERSIH', val: formatRp(st.net), col: st.net >= 0 ? '#0369a1' : '#b91c1c', bg: '#ffffff' }
+      ];
+      kpis.forEach((k, i) => {
+        const kx = 40 + i * (kpiW + 20);
+        ctx.fillStyle = k.bg;
+        roundRect(ctx, kx, kpiY, kpiW, kpiH, 20);
+        ctx.fill();
+        ctx.fillStyle = '#64748b';
+        ctx.font = 'bold 16px Inter, sans-serif';
+        ctx.fillText(k.title, kx + 24, kpiY + 42);
+        ctx.fillStyle = k.col;
+        ctx.font = 'bold 30px Inter, sans-serif';
+        ctx.fillText(k.val, kx + 24, kpiY + 92);
+      });
+
+      // Donut Chart Card
+      const dcY = 408;
+      ctx.fillStyle = '#ffffff';
+      roundRect(ctx, 40, dcY, W - 80, 320, 24);
+      ctx.fill();
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 26px Inter, sans-serif';
+      ctx.fillText(analysisType === 'expense' ? 'Proporsi Pengeluaran per Kategori' : 'Proporsi Pemasukan per Kategori', 80, dcY + 48);
+
+      const cx = 230, cy = dcY + 185, rOuter = 105, rInner = 62;
+      if (st.topCats.length === 0) {
+        ctx.beginPath(); ctx.arc(cx, cy, rOuter, 0, Math.PI * 2);
+        ctx.fillStyle = '#e2e8f0'; ctx.fill();
+      } else {
+        let ang = -Math.PI / 2;
+        st.topCats.forEach(c => {
+          const slice = (c.amount / (st.focusTotal || 1)) * Math.PI * 2;
+          ctx.beginPath();
+          ctx.moveTo(cx, cy);
+          ctx.arc(cx, cy, rOuter, ang, ang + slice);
+          ctx.closePath();
+          ctx.fillStyle = c.color;
+          ctx.fill();
+          ang += slice;
+        });
+      }
+      ctx.beginPath(); ctx.arc(cx, cy, rInner, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffffff'; ctx.fill();
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#64748b'; ctx.font = 'bold 14px Inter, sans-serif';
+      ctx.fillText('TOTAL', cx, cy - 8);
+      ctx.fillStyle = '#0f172a'; ctx.font = 'bold 18px Inter, sans-serif';
+      ctx.fillText(formatRp(st.focusTotal).replace('.00', ''), cx, cy + 18);
+      ctx.textAlign = 'left';
+
+      // Legend beside donut
+      st.topCats.forEach((c, idx) => {
+        const ly = dcY + 95 + idx * 36;
+        ctx.fillStyle = c.color;
+        roundRect(ctx, 390, ly - 15, 18, 18, 5);
+        ctx.fill();
+        ctx.fillStyle = '#1e293b'; ctx.font = 'bold 20px Inter, sans-serif';
+        ctx.fillText(c.name, 420, ly);
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#475569'; ctx.font = 'bold 20px Inter, sans-serif';
+        ctx.fillText(`${formatRp(c.amount)} (${c.pct.toFixed(1)}%)`, W - 80, ly);
+        ctx.textAlign = 'left';
+      });
+
+      // Top Categories Bars Card
+      const tcY = 758;
+      const tcH = 92 + catH;
+      ctx.fillStyle = '#ffffff';
+      roundRect(ctx, 40, tcY, W - 80, tcH, 24);
+      ctx.fill();
+      ctx.fillStyle = '#0f172a'; ctx.font = 'bold 26px Inter, sans-serif';
+      ctx.fillText('Rincian Kategori Terbesar', 80, tcY + 48);
+
+      st.topCats.forEach((c, idx) => {
+        const ry = tcY + 86 + idx * 62;
+        ctx.fillStyle = '#1e293b'; ctx.font = 'bold 20px Inter, sans-serif';
+        ctx.fillText(c.name, 80, ry);
+        ctx.textAlign = 'right';
+        ctx.fillStyle = analysisType === 'expense' ? '#b91c1c' : '#15803d';
+        ctx.fillText(`${formatRp(c.amount)}  (${c.pct.toFixed(1)}%)`, W - 80, ry);
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#e2e8f0';
+        roundRect(ctx, 80, ry + 12, W - 160, 16, 8);
+        ctx.fill();
+        ctx.fillStyle = c.color;
+        roundRect(ctx, 80, ry + 12, Math.max(12, (W - 160) * (c.pct / 100)), 16, 8);
+        ctx.fill();
+      });
+
+      // Kontribusi Suami vs Istri
+      const kbY = tcY + tcH + 28;
+      ctx.fillStyle = '#ffffff';
+      roundRect(ctx, 40, kbY, W - 80, 140, 24);
+      ctx.fill();
+      ctx.fillStyle = '#0f172a'; ctx.font = 'bold 24px Inter, sans-serif';
+      ctx.fillText(`Kontribusi Pengeluaran (${getUserDisplay('Suami')} vs ${getUserDisplay('Istri')})`, 80, kbY + 44);
+      const totSI = st.suamiExp + st.istriExp;
+      const pctS = totSI > 0 ? (st.suamiExp / totSI * 100) : 50;
+      const pctI = totSI > 0 ? (st.istriExp / totSI * 100) : 50;
+      ctx.fillStyle = '#2563eb';
+      roundRect(ctx, 80, kbY + 66, Math.max(12, (W - 160) * (pctS / 100)), 22, 11);
+      ctx.fill();
+      ctx.fillStyle = '#db2777';
+      roundRect(ctx, 80 + (W - 160) * (pctS / 100), kbY + 66, Math.max(0, (W - 160) * (pctI / 100)), 22, 11);
+      ctx.fill();
+      ctx.fillStyle = '#1e40af'; ctx.font = 'bold 18px Inter, sans-serif';
+      ctx.fillText(`${getUserDisplay('Suami')}: ${formatRp(st.suamiExp)} (${totSI > 0 ? pctS.toFixed(1) : 0}%)`, 80, kbY + 116);
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#9d174d';
+      ctx.fillText(`${getUserDisplay('Istri')}: ${formatRp(st.istriExp)} (${totSI > 0 ? pctI.toFixed(1) : 0}%)`, W - 80, kbY + 116);
+      ctx.textAlign = 'left';
+
+      // Ringkasan Saldo Dompet
+      const acY = kbY + 168;
+      const acH = 90 + accRows * 78;
+      ctx.fillStyle = '#ffffff';
+      roundRect(ctx, 40, acY, W - 80, acH, 24);
+      ctx.fill();
+      ctx.fillStyle = '#0f172a'; ctx.font = 'bold 24px Inter, sans-serif';
+      ctx.fillText('Saldo Dompet Saat Laporan Dibuat', 80, acY + 46);
+      const cellW = (W - 160 - 20) / 2;
+      st.accounts.forEach((a, idx) => {
+        const col = idx % 2, row = Math.floor(idx / 2);
+        const ax = 80 + col * (cellW + 20), ay = acY + 68 + row * 72;
+        ctx.fillStyle = '#f8fafc';
+        roundRect(ctx, ax, ay, cellW, 56, 14);
+        ctx.fill();
+        ctx.fillStyle = '#334155'; ctx.font = 'bold 19px Inter, sans-serif';
+        ctx.fillText(a.name, ax + 18, ay + 35);
+        ctx.textAlign = 'right';
+        ctx.fillStyle = a.balance < 0 ? '#b91c1c' : '#15803d';
+        ctx.fillText(formatRp(a.balance), ax + cellW - 18, ay + 35);
+        ctx.textAlign = 'left';
+      });
+
+      cv.toBlob(blob => {
+        if (!blob) return showToast('Gagal membuat gambar laporan');
+        downloadBlob(blob, `dompet-berdua-laporan-${st.rangeMode.toLowerCase()}-${toIsoDate(new Date())}.png`);
+        showToast('Laporan PNG HD berhasil diunduh!');
+      }, 'image/png');
+    }
+
+    function printVisualReportPdf(st) {
+      const box = document.getElementById('printReportContainer');
+      const totSI = st.suamiExp + st.istriExp;
+      const pctS = totSI > 0 ? (st.suamiExp / totSI * 100) : 0;
+      const pctI = totSI > 0 ? (st.istriExp / totSI * 100) : 0;
+      box.innerHTML = `
+        <div style="font-family:Inter,sans-serif;max-width:720px;margin:0 auto;color:#111;">
+          <div style="background:#0f172a;color:#fff;padding:24px;border-radius:16px;display:flex;justify-content:space-between;align-items:center;">
+            <div>
+              <div style="font-size:28px;font-weight:800;">Dompet Berdua</div>
+              <div style="font-size:13px;color:#86efac;font-weight:700;margin-top:4px;">LAPORAN ANALISA KEUANGAN • ${esc(st.label)}</div>
+            </div>
+            <div style="text-align:right;font-size:12px;color:#cbd5e1;">
+              <div style="font-weight:700;color:#fff;">${esc(APP_CONFIG.author)}</div>
+              <div>Dicetak: ${formatDisplayDate(toIsoDate(new Date()))}</div>
+            </div>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin:16px 0;">
+            <div style="border:1px solid #e2e8f0;border-radius:12px;padding:12px;"><div style="font-size:10px;color:#64748b;font-weight:700;">PEMASUKAN</div><div style="font-size:18px;font-weight:800;color:#15803d;">${formatRp(st.income)}</div></div>
+            <div style="border:1px solid #e2e8f0;border-radius:12px;padding:12px;"><div style="font-size:10px;color:#64748b;font-weight:700;">PENGELUARAN</div><div style="font-size:18px;font-weight:800;color:#b91c1c;">${formatRp(st.expense)}</div></div>
+            <div style="border:1px solid #e2e8f0;border-radius:12px;padding:12px;"><div style="font-size:10px;color:#64748b;font-weight:700;">SELISIH</div><div style="font-size:18px;font-weight:800;color:${st.net < 0 ? '#b91c1c' : '#0369a1'};">${formatRp(st.net)}</div></div>
+          </div>
+          <h3 style="margin:16px 0 8px;font-size:15px;">Rincian Kategori Terbesar</h3>
+          ${st.topCats.map(c => `
+            <div style="margin-bottom:10px;">
+              <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:700;">
+                <span>${esc(c.name)}</span><span>${formatRp(c.amount)} (${c.pct.toFixed(1)}%)</span>
+              </div>
+              <div style="height:10px;background:#e2e8f0;border-radius:99px;margin-top:4px;overflow:hidden;">
+                <div style="height:100%;width:${c.pct.toFixed(1)}%;background:${c.color};"></div>
+              </div>
+            </div>
+          `).join('')}
+          <h3 style="margin:20px 0 8px;font-size:15px;">Kontribusi Pengeluaran (${esc(getUserDisplay('Suami'))} vs ${esc(getUserDisplay('Istri'))})</h3>
+          <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:700;">
+            <span style="color:#1e40af;">${esc(getUserDisplay('Suami'))}: ${formatRp(st.suamiExp)} (${pctS.toFixed(1)}%)</span>
+            <span style="color:#9d174d;">${esc(getUserDisplay('Istri'))}: ${formatRp(st.istriExp)} (${pctI.toFixed(1)}%)</span>
+          </div>
+          <h3 style="margin:20px 0 8px;font-size:15px;">Saldo Dompet Saat Laporan Dibuat</h3>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            ${st.accounts.map(a => `<div style="border:1px solid #e2e8f0;border-radius:10px;padding:10px;display:flex;justify-content:space-between;font-size:12px;font-weight:700;"><span>${esc(a.name)}</span><span style="color:${a.balance < 0 ? '#b91c1c' : '#15803d'};">${formatRp(a.balance)}</span></div>`).join('')}
+          </div>
+        </div>
+      `;
+      closeModal();
+      setTimeout(() => window.print(), 150);
     }
 
     /* ---------- Modal: Display Options ---------- */
