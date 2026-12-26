@@ -571,7 +571,7 @@
        ============================================================ */
     const APP_CONFIG = {
       name: 'Dompet Berdua',
-      version: 'v1.6.1',
+      version: 'v1.6.2',
       author: '@ainurridhaaa',
       updatedAt: '26 Desember 2026',
       // Whitelist email Google yang diizinkan (otomatis dicek huruf kecil)
@@ -593,6 +593,15 @@
 
     // Tambahkan entri baru di paling atas setiap kali Anda mengupdate fitur
     const CHANGELOG = [
+      {
+        version: 'v1.6.2',
+        date: '27 Des 2026',
+        title: 'Dukungan Tombol Kembali (Back) Android',
+        items: [
+          'Tombol Back bawaan HP kini menutup popup/modal, layar input transaksi kalkulator, halaman detail (Account/Category details), menu samping, dan pencarian sesuai urutan tumpukan — tidak lagi langsung menutup aplikasi.',
+          'Aplikasi hanya akan keluar saat semua menu sudah tertutup dan Anda berada di layar utama.'
+        ]
+      },
       {
         version: 'v1.6.1',
         date: '27 Des 2026',
@@ -1548,15 +1557,69 @@
     /* ============================================================
        MODAL HELPERS
        ============================================================ */
+    /* ---------- Manager Tombol Kembali (Back) Android ---------- */
+    let _ignoreNextPop = false;
+    const _backStack = [];
+
+    function pushBackLayer(key) {
+      if (_backStack[_backStack.length - 1] === key) return;
+      _backStack.push(key);
+      try { history.pushState({ dbLayer: key, depth: _backStack.length }, ''); } catch (e) {}
+    }
+
+    function removeBackLayer(key, fromPop = false) {
+      const idx = _backStack.lastIndexOf(key);
+      if (idx === -1) return;
+      _backStack.splice(idx, 1);
+      if (!fromPop && history.state && history.state.dbLayer) {
+        _ignoreNextPop = true;
+        try { history.back(); } catch (e) { _ignoreNextPop = false; }
+      }
+    }
+
+    window.addEventListener('popstate', () => {
+      if (_ignoreNextPop) {
+        _ignoreNextPop = false;
+        return;
+      }
+      const top = _backStack.pop();
+      if (!top) return;
+      if (top === 'modal') {
+        document.getElementById('modalBackdrop').classList.remove('open');
+      } else if (top === 'tx') {
+        const ov = document.getElementById('txOverlay');
+        if (ov) { ov.classList.remove('open'); ov.setAttribute('aria-hidden', 'true'); ov.innerHTML = ''; }
+        txDraft = null;
+      } else if (top === 'detail') {
+        const ov = document.getElementById('detailOverlay');
+        if (ov) { ov.classList.remove('open'); ov.setAttribute('aria-hidden', 'true'); ov.innerHTML = ''; }
+        activeDetailRefresh = null;
+      } else if (top === 'drawer') {
+        document.getElementById('drawerBackdrop').classList.remove('open');
+        document.getElementById('drawerPanel').classList.remove('open');
+      } else if (top === 'search') {
+        searchQuery = '';
+        document.getElementById('searchInput').value = '';
+        document.getElementById('searchBarWrap').classList.add('hidden');
+        renderRecords();
+        if (window.lucide) lucide.createIcons();
+      }
+    });
+
     function openModal(html) {
       const bd = document.getElementById('modalBackdrop');
       const card = document.getElementById('modalCard');
       card.innerHTML = html;
+      const wasOpen = bd.classList.contains('open');
       bd.classList.add('open');
+      if (!wasOpen) pushBackLayer('modal');
       if (window.lucide) lucide.createIcons();
     }
     function closeModal() {
-      document.getElementById('modalBackdrop').classList.remove('open');
+      const bd = document.getElementById('modalBackdrop');
+      const wasOpen = bd.classList.contains('open');
+      bd.classList.remove('open');
+      if (wasOpen) removeBackLayer('modal');
     }
 
     /* ============================================================
@@ -1566,12 +1629,14 @@
 
     function closeDetailOverlay() {
       const ov = document.getElementById('detailOverlay');
+      const wasOpen = ov && ov.classList.contains('open');
       if (ov) {
         ov.classList.remove('open');
         ov.setAttribute('aria-hidden', 'true');
         ov.innerHTML = '';
       }
       activeDetailRefresh = null;
+      if (wasOpen) removeBackLayer('detail');
     }
 
     function openTxDetailModal(txId) {
@@ -1784,8 +1849,10 @@
             </div>
           </div>
         `;
+        const _wasDetOpen = ov.classList.contains('open');
         ov.classList.add('open');
         ov.setAttribute('aria-hidden', 'false');
+        if (!_wasDetOpen) pushBackLayer('detail');
         if (window.lucide) lucide.createIcons();
 
         document.getElementById('detBackBtn').addEventListener('click', closeDetailOverlay);
@@ -1881,8 +1948,10 @@
             `).join('')}
           </div>
         `;
+        const _wasDetOpen = ov.classList.contains('open');
         ov.classList.add('open');
         ov.setAttribute('aria-hidden', 'false');
+        if (!_wasDetOpen) pushBackLayer('detail');
         if (window.lucide) lucide.createIcons();
 
         document.getElementById('detBackBtn').addEventListener('click', closeDetailOverlay);
@@ -1962,8 +2031,10 @@
             `).join('')}
           </div>
         `;
+        const _wasDetOpen = ov.classList.contains('open');
         ov.classList.add('open');
         ov.setAttribute('aria-hidden', 'false');
+        if (!_wasDetOpen) pushBackLayer('detail');
         if (window.lucide) lucide.createIcons();
 
         document.getElementById('detBackBtn').addEventListener('click', closeDetailOverlay);
@@ -2439,12 +2510,14 @@
 
     function closeTxOverlay() {
       const ov = document.getElementById('txOverlay');
+      const wasOpen = ov && ov.classList.contains('open');
       if (ov) {
         ov.classList.remove('open');
         ov.setAttribute('aria-hidden', 'true');
         ov.innerHTML = '';
       }
       txDraft = null;
+      if (wasOpen) removeBackLayer('tx');
     }
 
     function openTxModal(editId = null) {
@@ -2469,6 +2542,7 @@
       renderTxOverlay();
       document.getElementById('txOverlay').classList.add('open');
       document.getElementById('txOverlay').setAttribute('aria-hidden', 'false');
+      pushBackLayer('tx');
     }
 
     function renderTxOverlay() {
@@ -3480,12 +3554,16 @@
        DRAWER & EVENT LISTENERS
        ============================================================ */
     function openDrawer() {
+      const wasOpen = document.getElementById('drawerPanel').classList.contains('open');
       document.getElementById('drawerBackdrop').classList.add('open');
       document.getElementById('drawerPanel').classList.add('open');
+      if (!wasOpen) pushBackLayer('drawer');
     }
     function closeDrawer() {
+      const wasOpen = document.getElementById('drawerPanel').classList.contains('open');
       document.getElementById('drawerBackdrop').classList.remove('open');
       document.getElementById('drawerPanel').classList.remove('open');
+      if (wasOpen) removeBackLayer('drawer');
     }
 
     let unsubscribeSnapshot = null;
@@ -3622,6 +3700,9 @@
           activeTab = 'records';
           renderAll();
           document.getElementById('searchInput').focus();
+          pushBackLayer('search');
+        } else {
+          removeBackLayer('search');
         }
       });
       document.getElementById('searchInput').addEventListener('input', (e) => {
@@ -3633,6 +3714,7 @@
         searchQuery = '';
         document.getElementById('searchInput').value = '';
         document.getElementById('searchBarWrap').classList.add('hidden');
+        removeBackLayer('search');
         renderRecords();
         lucide.createIcons();
       });
