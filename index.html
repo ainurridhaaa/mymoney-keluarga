@@ -325,6 +325,41 @@
       outline: none;
       border-color: var(--accent);
     }
+    .tx-overlay {
+      position: fixed; inset: 0; z-index: 75;
+      background: var(--bg-app); color: var(--text-main);
+      display: none; flex-direction: column;
+      max-width: 520px; margin: 0 auto;
+      box-shadow: 0 0 40px rgba(0,0,0,0.2);
+    }
+    .tx-overlay.open { display: flex; }
+    .calc-key {
+      border-radius: 10px;
+      font-weight: 600;
+      display: flex; align-items: center; justify-content: center;
+      user-select: none;
+      transition: transform 0.08s ease, opacity 0.1s ease;
+    }
+    .calc-key:active { transform: scale(0.95); opacity: 0.85; }
+    .calc-key-num {
+      background: var(--bg-surface);
+      color: var(--text-main);
+      border: 1px solid var(--border);
+      font-size: 20px;
+    }
+    .calc-key-op {
+      background: var(--bg-surface-2);
+      color: var(--text-main);
+      border: 1px solid var(--border);
+      font-size: 22px;
+      font-weight: 700;
+    }
+    .calc-key-eq {
+      background: var(--accent);
+      color: var(--accent-text);
+      font-size: 22px;
+      font-weight: 700;
+    }
   </style>
 </head>
 <body>
@@ -495,6 +530,9 @@
     </div>
   </aside>
 
+  <!-- FULL-SCREEN TRANSACTION COMPOSER (v1.2.0) -->
+  <div id="txOverlay" class="tx-overlay" aria-hidden="true"></div>
+
   <!-- GENERIC MODAL -->
   <div id="modalBackdrop" class="modal-backdrop">
     <div id="modalCard" class="modal-card"></div>
@@ -512,7 +550,7 @@
        ============================================================ */
     const APP_CONFIG = {
       name: 'MyMoney Family',
-      version: 'v1.1.0',
+      version: 'v1.2.0',
       author: '@ainurridhaaa',
       updatedAt: '26 Desember 2026',
       // Whitelist email Google yang diizinkan (otomatis dicek huruf kecil)
@@ -534,6 +572,18 @@
 
     // Tambahkan entri baru di paling atas setiap kali Anda mengupdate fitur
     const CHANGELOG = [
+      {
+        version: 'v1.2.0',
+        date: '26 Des 2026',
+        title: 'Layar Input Transaksi + Kalkulator & Picker Visual',
+        items: [
+          'Layar tambah/edit transaksi layar penuh ala MyMoney Pro dengan keypad kalkulator (+, -, ×, ÷, =).',
+          'Picker visual Account (lengkap dengan saldo aktif & tombol + ADD NEW ACCOUNT langsung dari form).',
+          'Picker visual Category grid 3 kolom dengan ikon bulat berwarna & tombol + ADD NEW CATEGORY.',
+          'Dukungan pencatatan jam (Time) di samping tanggal (Date) untuk setiap transaksi.',
+          'Data lama di Firebase tetap 100% aman dan kompatibel (tanpa reset).'
+        ]
+      },
       {
         version: 'v1.1.0',
         date: '26 Des 2026',
@@ -990,6 +1040,7 @@
                     </div>
                     <div class="flex items-center gap-1.5 text-xs muted mt-0.5 truncate">
                       <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded surface-2 text-[11px] font-medium">${accMeta}</span>
+                      ${t.time ? `<span class="text-[10px] muted shrink-0">${esc(formatTime12(t.time))}</span>` : ''}
                       ${t.note ? `<span class="truncate">• ${esc(t.note)}</span>` : ''}
                     </div>
                   </div>
@@ -1456,8 +1507,449 @@
       document.getElementById('btnCloseDisp').addEventListener('click', closeModal);
     }
 
-    /* ---------- Modal: Add / Edit Transaction ---------- */
+    function formatTime12(hhmm) {
+      if (!hhmm || !hhmm.includes(':')) return '';
+      let [h, m] = hhmm.split(':').map(Number);
+      const ampm = h >= 12 ? 'PM' : 'AM';
+      h = h % 12 || 12;
+      return `${h}:${String(m || 0).padStart(2, '0')} ${ampm}`;
+    }
+
+    function getCurrentTimeHHMM() {
+      const now = new Date();
+      return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    }
+
+    function formatDisplayDate(iso) {
+      if (!iso) return '';
+      const [y, m, d] = iso.split('-').map(Number);
+      return `${MONTHS_SHORT[(m || 1) - 1]} ${d}, ${y}`;
+    }
+
+    function evalCalcExpression(expr) {
+      const clean = String(expr || '')
+        .replace(/×/g, '*')
+        .replace(/÷/g, '/')
+        .replace(/[^0-9+\-*/.()]/g, '')
+        .trim();
+      if (!clean) return 0;
+      // Hapus operator menggantung di akhir ekspresi
+      const trimmed = clean.replace(/[+\-*/.]+$/, '');
+      if (!trimmed) return 0;
+      try {
+        const result = Function(`"use strict"; return (${trimmed});`)();
+        return (typeof result === 'number' && isFinite(result)) ? Math.round(result * 100) / 100 : NaN;
+      } catch (e) {
+        return NaN;
+      }
+    }
+
+    /* ---------- Full-screen Add / Edit Transaction + Calculator (v1.2.0) ---------- */
+    let txDraft = null;
+
+    function closeTxOverlay() {
+      const ov = document.getElementById('txOverlay');
+      if (ov) {
+        ov.classList.remove('open');
+        ov.setAttribute('aria-hidden', 'true');
+        ov.innerHTML = '';
+      }
+      txDraft = null;
+    }
+
     function openTxModal(editId = null) {
+      const existing = editId ? data.transactions.find(t => t.id === editId) : null;
+      const defaultExpCat = data.categories.find(c => c.type === 'expense');
+      const defaultIncCat = data.categories.find(c => c.type === 'income');
+
+      txDraft = {
+        editId: existing ? existing.id : null,
+        type: existing ? existing.type : 'expense',
+        accountId: existing ? existing.accountId : '',
+        toAccountId: existing?.toAccountId || '',
+        categoryId: existing ? existing.categoryId : '',
+        note: existing ? (existing.note || '') : '',
+        expr: existing ? String(existing.amount) : '0',
+        date: existing ? existing.date : toIsoDate(new Date()),
+        time: existing?.time || getCurrentTimeHHMM(),
+        recordedBy: existing ? existing.recordedBy : activeUser,
+        defaultExpCatId: defaultExpCat?.id || '',
+        defaultIncCatId: defaultIncCat?.id || ''
+      };
+      renderTxOverlay();
+      document.getElementById('txOverlay').classList.add('open');
+      document.getElementById('txOverlay').setAttribute('aria-hidden', 'false');
+    }
+
+    function renderTxOverlay() {
+      const ov = document.getElementById('txOverlay');
+      if (!ov || !txDraft) return;
+      const isTransfer = txDraft.type === 'transfer';
+      const acc = getAccount(txDraft.accountId);
+      const toAcc = getAccount(txDraft.toAccountId);
+      const cat = getCategory(txDraft.categoryId);
+
+      const leftLabel = isTransfer ? 'From' : 'Account';
+      const rightLabel = isTransfer ? 'To' : 'Category';
+
+      const leftContent = acc
+        ? `<div class="w-6 h-6 rounded-md flex items-center justify-center text-white shrink-0" style="background:${acc.color || '#4f46e5'};"><i data-lucide="${acc.icon || 'wallet'}" class="w-3.5 h-3.5"></i></div><span class="truncate font-semibold">${esc(acc.name)}</span>`
+        : `<i data-lucide="wallet" class="w-5 h-5 muted shrink-0"></i><span class="muted font-semibold">${leftLabel}</span>`;
+
+      const rightContent = isTransfer
+        ? (toAcc
+            ? `<div class="w-6 h-6 rounded-md flex items-center justify-center text-white shrink-0" style="background:${toAcc.color || '#1565c0'};"><i data-lucide="${toAcc.icon || 'wallet'}" class="w-3.5 h-3.5"></i></div><span class="truncate font-semibold">${esc(toAcc.name)}</span>`
+            : `<i data-lucide="arrow-right-circle" class="w-5 h-5 muted shrink-0"></i><span class="muted font-semibold">To Account</span>`)
+        : (cat
+            ? `<div class="w-6 h-6 rounded-full flex items-center justify-center text-white shrink-0" style="background:${cat.color || '#64748b'};"><i data-lucide="${cat.icon || 'tag'}" class="w-3.5 h-3.5"></i></div><span class="truncate font-semibold">${esc(cat.name)}</span>`
+            : `<i data-lucide="tag" class="w-5 h-5 muted shrink-0"></i><span class="muted font-semibold">Category</span>`);
+
+      const typeBtn = (tp, label) => {
+        const active = txDraft.type === tp;
+        return `
+          <button type="button" data-tx-type="${tp}" class="flex-1 flex items-center justify-center gap-1.5 py-2 text-xs font-bold tracking-wide transition ${active ? 'opacity-100' : 'muted opacity-70'}">
+            ${active ? `<span class="w-4 h-4 rounded-full btn-accent inline-flex items-center justify-center text-[10px]">✓</span>` : ''}
+            <span>${label}</span>
+          </button>
+        `;
+      };
+
+      ov.innerHTML = `
+        <!-- Top Action Bar -->
+        <div class="header-bg border-b border-theme px-4 h-14 flex items-center justify-between shrink-0">
+          <button type="button" id="txCancelBtn" class="flex items-center gap-1.5 text-sm font-bold hover:opacity-75">
+            <i data-lucide="x" class="w-5 h-5"></i><span>CANCEL</span>
+          </button>
+          <div class="flex items-center gap-2">
+            ${txDraft.editId ? `<button type="button" id="txDeleteBtn" class="p-2 rounded-lg tx-expense hover:opacity-75" aria-label="Hapus transaksi"><i data-lucide="trash-2" class="w-5 h-5"></i></button>` : ''}
+            <button type="button" id="txSaveBtn" class="flex items-center gap-1.5 text-sm font-extrabold px-3 py-1.5 rounded-xl btn-accent">
+              <i data-lucide="check" class="w-4 h-4"></i><span>SAVE</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Type Switcher -->
+        <div class="flex items-center divide-x divide-[var(--border)] border-b border-theme surface shrink-0 px-2">
+          ${typeBtn('income', 'INCOME')}
+          ${typeBtn('expense', 'EXPENSE')}
+          ${typeBtn('transfer', 'TRANSFER')}
+        </div>
+
+        <!-- Main Body -->
+        <div class="flex-1 flex flex-col p-3 gap-2.5 overflow-y-auto">
+          <!-- Account & Category / From & To Picker Buttons -->
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <div class="text-[11px] font-semibold muted text-center mb-1">${leftLabel}</div>
+              <button type="button" id="txPickLeft" class="w-full h-11 px-3 rounded-xl border border-theme surface flex items-center justify-center gap-2 text-sm hover:opacity-90">
+                ${leftContent}
+              </button>
+            </div>
+            <div>
+              <div class="text-[11px] font-semibold muted text-center mb-1">${rightLabel}</div>
+              <button type="button" id="txPickRight" class="w-full h-11 px-3 rounded-xl border border-theme surface flex items-center justify-center gap-2 text-sm hover:opacity-90">
+                ${rightContent}
+              </button>
+            </div>
+          </div>
+
+          <!-- Recorded By (Compact Toggle) -->
+          <div class="flex items-center justify-between px-1">
+            <span class="text-[11px] font-semibold muted">Dicatat oleh</span>
+            <div class="flex items-center gap-1.5">
+              ${['Suami', 'Istri'].map(r => `
+                <button type="button" data-tx-rec="${r}" class="text-[11px] font-bold px-2.5 py-0.5 rounded-full border transition ${txDraft.recordedBy === r ? getOwnerBadgeClass(r) + ' border-transparent' : 'surface border-theme muted'}">${esc(getUserDisplay(r))}</button>
+              `).join('')}
+            </div>
+          </div>
+
+          <!-- Notes -->
+          <textarea id="txNoteInput" rows="2" placeholder="Add notes" class="w-full rounded-xl px-3.5 py-2.5 text-sm resize-none surface border border-theme flex-shrink-0">${esc(txDraft.note)}</textarea>
+
+          <!-- Calculator Display -->
+          <div class="surface-2 border border-theme rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2 min-h-[60px] mt-auto">
+            <div id="txCalcDisplay" class="flex-1 text-right text-3xl font-bold tracking-tight overflow-x-auto whitespace-nowrap">${esc(txDraft.expr)}</div>
+            <button type="button" id="txCalcBack" class="p-2 rounded-lg hover:opacity-70 muted shrink-0" aria-label="Hapus digit">
+              <i data-lucide="delete" class="w-6 h-6"></i>
+            </button>
+          </div>
+
+          <!-- Calculator Keypad 4x4 -->
+          <div class="grid grid-cols-4 gap-2" style="grid-template-rows: repeat(4, 52px);">
+            <button type="button" data-key="+" class="calc-key calc-key-op">+</button>
+            <button type="button" data-key="7" class="calc-key calc-key-num">7</button>
+            <button type="button" data-key="8" class="calc-key calc-key-num">8</button>
+            <button type="button" data-key="9" class="calc-key calc-key-num">9</button>
+
+            <button type="button" data-key="-" class="calc-key calc-key-op">-</button>
+            <button type="button" data-key="4" class="calc-key calc-key-num">4</button>
+            <button type="button" data-key="5" class="calc-key calc-key-num">5</button>
+            <button type="button" data-key="6" class="calc-key calc-key-num">6</button>
+
+            <button type="button" data-key="×" class="calc-key calc-key-op">×</button>
+            <button type="button" data-key="1" class="calc-key calc-key-num">1</button>
+            <button type="button" data-key="2" class="calc-key calc-key-num">2</button>
+            <button type="button" data-key="3" class="calc-key calc-key-num">3</button>
+
+            <button type="button" data-key="÷" class="calc-key calc-key-op">÷</button>
+            <button type="button" data-key="0" class="calc-key calc-key-num">0</button>
+            <button type="button" data-key="." class="calc-key calc-key-num">.</button>
+            <button type="button" data-key="=" class="calc-key calc-key-eq">=</button>
+          </div>
+        </div>
+
+        <!-- Bottom Date & Time Bar -->
+        <div class="grid grid-cols-2 divide-x divide-[var(--border)] border-t border-theme surface shrink-0 h-12">
+          <button type="button" id="txPickDate" class="flex items-center justify-center gap-2 text-sm font-semibold hover:opacity-80">
+            <i data-lucide="calendar" class="w-4 h-4 muted"></i><span>${esc(formatDisplayDate(txDraft.date))}</span>
+          </button>
+          <button type="button" id="txPickTime" class="flex items-center justify-center gap-2 text-sm font-semibold hover:opacity-80">
+            <i data-lucide="clock" class="w-4 h-4 muted"></i><span>${esc(formatTime12(txDraft.time))}</span>
+          </button>
+        </div>
+      `;
+
+      if (window.lucide) lucide.createIcons();
+
+      // Bindings
+      document.getElementById('txCancelBtn').addEventListener('click', closeTxOverlay);
+      document.getElementById('txNoteInput').addEventListener('input', (e) => { txDraft.note = e.target.value; });
+
+      ov.querySelectorAll('[data-tx-type]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const newType = btn.dataset.txType;
+          if (txDraft.type !== newType) {
+            txDraft.type = newType;
+            if (newType !== 'transfer') {
+              const curCat = getCategory(txDraft.categoryId);
+              if (!curCat || curCat.type !== newType) txDraft.categoryId = '';
+            }
+            renderTxOverlay();
+          }
+        });
+      });
+
+      ov.querySelectorAll('[data-tx-rec]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          txDraft.recordedBy = btn.dataset.txRec;
+          renderTxOverlay();
+        });
+      });
+
+      document.getElementById('txPickLeft').addEventListener('click', () => openAccountPickerModal('left'));
+      document.getElementById('txPickRight').addEventListener('click', () => {
+        if (txDraft.type === 'transfer') openAccountPickerModal('right');
+        else openCategoryPickerModal();
+      });
+
+      const updateDisplay = () => {
+        const disp = document.getElementById('txCalcDisplay');
+        if (disp) disp.textContent = txDraft.expr;
+      };
+
+      document.getElementById('txCalcBack').addEventListener('click', () => {
+        txDraft.expr = txDraft.expr.length > 1 ? txDraft.expr.slice(0, -1) : '0';
+        updateDisplay();
+      });
+
+      ov.querySelectorAll('[data-key]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const k = btn.dataset.key;
+          const isOp = ['+', '-', '×', '÷'].includes(k);
+          if (k === '=') {
+            const val = evalCalcExpression(txDraft.expr);
+            if (!isNaN(val)) {
+              txDraft.expr = String(val);
+              updateDisplay();
+            }
+            return;
+          }
+          if (isOp) {
+            const last = txDraft.expr.slice(-1);
+            if (['+', '-', '×', '÷'].includes(last)) {
+              txDraft.expr = txDraft.expr.slice(0, -1) + k;
+            } else {
+              txDraft.expr += k;
+            }
+          } else if (k === '.') {
+            const parts = txDraft.expr.split(/[+\-×÷]/);
+            if (!parts[parts.length - 1].includes('.')) txDraft.expr += '.';
+          } else {
+            txDraft.expr = txDraft.expr === '0' ? k : txDraft.expr + k;
+          }
+          updateDisplay();
+        });
+      });
+
+      document.getElementById('txPickDate').addEventListener('click', () => {
+        openModal(`
+          <div class="p-5">
+            <div class="font-bold text-base mb-3">Pilih Tanggal</div>
+            <input id="modalDateInput" type="date" value="${txDraft.date}" class="w-full rounded-xl px-3.5 py-3 text-base font-semibold mb-4" />
+            <div class="flex gap-2">
+              <button type="button" id="btnDateCancel" class="flex-1 py-2.5 rounded-xl font-bold surface-2 border border-theme">CANCEL</button>
+              <button type="button" id="btnDateOk" class="flex-1 py-2.5 rounded-xl font-bold btn-accent">OK</button>
+            </div>
+          </div>
+        `);
+        document.getElementById('btnDateCancel').addEventListener('click', closeModal);
+        document.getElementById('btnDateOk').addEventListener('click', () => {
+          const v = document.getElementById('modalDateInput').value;
+          if (v) txDraft.date = v;
+          closeModal();
+          renderTxOverlay();
+        });
+      });
+
+      document.getElementById('txPickTime').addEventListener('click', () => {
+        openModal(`
+          <div class="p-5">
+            <div class="font-bold text-base mb-3">Pilih Jam</div>
+            <input id="modalTimeInput" type="time" value="${txDraft.time}" class="w-full rounded-xl px-3.5 py-3 text-base font-semibold mb-4" />
+            <div class="flex gap-2">
+              <button type="button" id="btnTimeCancel" class="flex-1 py-2.5 rounded-xl font-bold surface-2 border border-theme">CANCEL</button>
+              <button type="button" id="btnTimeOk" class="flex-1 py-2.5 rounded-xl font-bold btn-accent">OK</button>
+            </div>
+          </div>
+        `);
+        document.getElementById('btnTimeCancel').addEventListener('click', closeModal);
+        document.getElementById('btnTimeOk').addEventListener('click', () => {
+          const v = document.getElementById('modalTimeInput').value;
+          if (v) txDraft.time = v;
+          closeModal();
+          renderTxOverlay();
+        });
+      });
+
+      if (txDraft.editId) {
+        document.getElementById('txDeleteBtn').addEventListener('click', () => {
+          data.transactions = data.transactions.filter(t => t.id !== txDraft.editId);
+          saveData();
+          closeTxOverlay();
+          renderAll();
+          showToast('Transaksi dihapus');
+        });
+      }
+
+      document.getElementById('txSaveBtn').addEventListener('click', () => {
+        const amount = evalCalcExpression(txDraft.expr);
+        if (isNaN(amount) || !(amount > 0)) return showToast('Nominal harus lebih dari 0');
+        if (!txDraft.accountId) return showToast('Pilih Account terlebih dahulu');
+        if (txDraft.type === 'transfer') {
+          if (!txDraft.toAccountId) return showToast('Pilih dompet tujuan (To)');
+          if (txDraft.accountId === txDraft.toAccountId) return showToast('Dompet asal dan tujuan harus berbeda');
+        } else if (!txDraft.categoryId) {
+          return showToast('Pilih Category terlebih dahulu');
+        }
+        const payload = {
+          id: txDraft.editId || uid('tx'),
+          type: txDraft.type,
+          amount,
+          categoryId: txDraft.type === 'transfer' ? null : txDraft.categoryId,
+          accountId: txDraft.accountId,
+          toAccountId: txDraft.type === 'transfer' ? txDraft.toAccountId : null,
+          date: txDraft.date,
+          time: txDraft.time,
+          note: (txDraft.note || '').trim(),
+          recordedBy: txDraft.recordedBy || activeUser
+        };
+        if (txDraft.editId) {
+          const idx = data.transactions.findIndex(t => t.id === txDraft.editId);
+          if (idx >= 0) data.transactions[idx] = payload;
+          showToast('Transaksi diperbarui');
+        } else {
+          data.transactions.unshift(payload);
+          showToast('Transaksi disimpan');
+        }
+        saveData();
+        closeTxOverlay();
+        renderAll();
+      });
+    }
+
+    function openAccountPickerModal(side) {
+      const title = side === 'right' ? 'Select destination account' : 'Select an account';
+      openModal(`
+        <div class="p-5">
+          <div class="text-base font-bold text-center mb-4">${title}</div>
+          <div class="divide-y divide-[var(--border)] max-h-[55vh] overflow-y-auto -mx-2 px-2">
+            ${data.accounts.map(a => {
+              const bal = computeAccountBalance(a.id);
+              return `
+                <button type="button" data-pick-acc="${a.id}" class="w-full flex items-center justify-between gap-3 py-3 text-left hover:opacity-80">
+                  <div class="flex items-center gap-3 min-w-0">
+                    <div class="w-10 h-10 rounded-xl flex items-center justify-center text-white shrink-0" style="background:${a.color || '#4f46e5'};">
+                      <i data-lucide="${a.icon || 'wallet'}" class="w-5 h-5"></i>
+                    </div>
+                    <div class="min-w-0">
+                      <div class="font-semibold text-sm truncate">${esc(a.name)}</div>
+                      <div class="text-[10px] muted">${esc(a.owner === 'Bersama' ? 'Bersama' : getUserDisplay(a.owner))}</div>
+                    </div>
+                  </div>
+                  <div class="text-sm font-bold shrink-0 ${bal < 0 ? 'tx-expense' : 'tx-income'}">${formatRp(bal)}</div>
+                </button>
+              `;
+            }).join('')}
+          </div>
+          <button type="button" id="btnPickerNewAcc" class="mt-4 w-full py-2.5 rounded-xl font-bold border border-theme surface-2 flex items-center justify-center gap-2 text-sm">
+            <i data-lucide="plus-circle" class="w-4 h-4"></i><span>ADD NEW ACCOUNT</span>
+          </button>
+        </div>
+      `);
+      document.querySelectorAll('[data-pick-acc]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          if (side === 'right') txDraft.toAccountId = btn.dataset.pickAcc;
+          else txDraft.accountId = btn.dataset.pickAcc;
+          closeModal();
+          renderTxOverlay();
+        });
+      });
+      document.getElementById('btnPickerNewAcc').addEventListener('click', () => {
+        openAccountModal(null, (newAcc) => {
+          if (side === 'right') txDraft.toAccountId = newAcc.id;
+          else txDraft.accountId = newAcc.id;
+          renderTxOverlay();
+        });
+      });
+    }
+
+    function openCategoryPickerModal() {
+      const cats = data.categories.filter(c => c.type === txDraft.type);
+      openModal(`
+        <div class="p-5">
+          <div class="text-base font-bold text-center mb-4">Select a category</div>
+          <div class="grid grid-cols-3 gap-x-2 gap-y-4 max-h-[56vh] overflow-y-auto py-1">
+            ${cats.map(c => `
+              <button type="button" data-pick-cat="${c.id}" class="flex flex-col items-center gap-1.5 text-center hover:opacity-80">
+                <div class="w-12 h-12 rounded-full flex items-center justify-center text-white shadow-sm" style="background:${c.color || '#64748b'};">
+                  <i data-lucide="${c.icon || 'tag'}" class="w-6 h-6"></i>
+                </div>
+                <span class="text-xs font-medium leading-tight line-clamp-2">${esc(c.name)}</span>
+              </button>
+            `).join('')}
+          </div>
+          <button type="button" id="btnPickerNewCat" class="mt-5 w-full py-2.5 rounded-xl font-bold border border-theme surface-2 flex items-center justify-center gap-2 text-sm">
+            <i data-lucide="plus-circle" class="w-4 h-4"></i><span>ADD NEW CATEGORY</span>
+          </button>
+        </div>
+      `);
+      document.querySelectorAll('[data-pick-cat]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          txDraft.categoryId = btn.dataset.pickCat;
+          closeModal();
+          renderTxOverlay();
+        });
+      });
+      document.getElementById('btnPickerNewCat').addEventListener('click', () => {
+        openCategoryModal(null, txDraft.type, (newCat) => {
+          txDraft.categoryId = newCat.id;
+          renderTxOverlay();
+        });
+      });
+    }
+
+    /* ---------- Legacy placeholder replaced cleanly ---------- */
+    function openTxModalUnused(editId = null) {
       const existing = editId ? data.transactions.find(t => t.id === editId) : null;
       let txType = existing ? existing.type : 'expense';
       const todayIso = existing ? existing.date : toIsoDate(new Date(currentDate));
@@ -1641,22 +2133,37 @@
     }
 
     /* ---------- Modal: Add/Edit Account ---------- */
-    function openAccountModal(editId) {
+    const ACC_ICONS = ['banknote', 'credit-card', 'piggy-bank', 'landmark', 'wallet', 'smartphone', 'coins', 'building-2'];
+    function openAccountModal(editId, onCreated = null) {
       const existing = editId ? getAccount(editId) : null;
       openModal(`
         <div class="p-5">
-          <div class="flex items-center justify-between mb-4">
-            <div class="font-bold">${existing ? 'Edit Dompet' : 'Tambah Dompet'}</div>
+          <div class="flex items-center justify-between mb-3">
+            <div class="font-bold text-base">${existing ? 'Edit account' : 'Add new account'}</div>
             <button id="btnAccClose" class="p-1 muted"><i data-lucide="x" class="w-5 h-5"></i></button>
           </div>
           <form id="accForm" class="space-y-3 text-sm">
             <div>
-              <label class="block text-xs font-semibold muted mb-1">Nama Dompet / Rekening</label>
-              <input id="accName" type="text" required value="${existing ? esc(existing.name) : ''}" placeholder="Misal: BCA, OVO, Dompet Istri" class="w-full rounded-xl px-3.5 py-2.5" />
+              <label class="block text-xs font-semibold muted mb-1">Initial amount (Rp)</label>
+              <input id="accInit" type="number" step="any" value="${existing ? existing.initialBalance : 0}" class="w-full rounded-xl px-3.5 py-2.5 font-bold" />
+              <div class="text-[10px] muted mt-1">*Saldo awal tidak dihitung sebagai pengeluaran/pemasukan di Analysis</div>
             </div>
             <div>
-              <label class="block text-xs font-semibold muted mb-1">Saldo Awal (Rp)</label>
-              <input id="accInit" type="number" step="any" value="${existing ? existing.initialBalance : 0}" class="w-full rounded-xl px-3.5 py-2.5" />
+              <label class="block text-xs font-semibold muted mb-1">Name</label>
+              <input id="accName" type="text" required value="${existing ? esc(existing.name) : ''}" placeholder="Misal: Savings, BCA, Dompet Istri" class="w-full rounded-xl px-3.5 py-2.5" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold muted mb-1">Icon</label>
+              <div class="flex gap-2 overflow-x-auto pb-1">
+                ${ACC_ICONS.map((ic, idx) => `
+                  <label class="cursor-pointer shrink-0">
+                    <input type="radio" name="accIcon" value="${ic}" class="sr-only peer" ${(existing ? existing.icon === ic : idx === 0) ? 'checked' : ''} />
+                    <span class="w-10 h-10 rounded-xl border border-theme surface-2 flex items-center justify-center peer-checked:ring-2 peer-checked:ring-[var(--accent)]">
+                      <i data-lucide="${ic}" class="w-5 h-5"></i>
+                    </span>
+                  </label>
+                `).join('')}
+              </div>
             </div>
             <div class="grid grid-cols-2 gap-2.5">
               <div>
@@ -1670,26 +2177,29 @@
               <div>
                 <label class="block text-xs font-semibold muted mb-1">Warna</label>
                 <select id="accColor" class="w-full rounded-xl px-3 py-2.5">
-                  ${COLOR_OPTIONS.map(col => `<option value="${col}" ${existing?.color === col ? 'selected' : ''} style="color:${col};">● ${col}</option>`).join('')}
+                  ${COLOR_OPTIONS.map(col => `<option value="${col}" ${existing?.color === col ? 'selected' : ''}>● ${col}</option>`).join('')}
                 </select>
               </div>
             </div>
             <div class="flex gap-2 pt-2">
-              ${existing ? `<button type="button" id="btnAccDel" class="px-4 py-2.5 rounded-xl font-bold tx-expense surface-2 border border-theme">Hapus</button>` : ''}
-              <button type="submit" class="flex-1 py-2.5 rounded-xl font-bold btn-accent">Simpan</button>
+              ${existing ? `<button type="button" id="btnAccDel" class="px-4 py-2.5 rounded-xl font-bold tx-expense surface-2 border border-theme">Hapus</button>` : `<button type="button" id="btnAccCancel" class="flex-1 py-2.5 rounded-xl font-bold surface-2 border border-theme">CANCEL</button>`}
+              <button type="submit" class="flex-1 py-2.5 rounded-xl font-bold btn-accent">SAVE</button>
             </div>
           </form>
         </div>
       `);
       document.getElementById('btnAccClose').addEventListener('click', closeModal);
+      const btnCancel = document.getElementById('btnAccCancel');
+      if (btnCancel) btnCancel.addEventListener('click', closeModal);
       document.getElementById('accForm').addEventListener('submit', (e) => {
         e.preventDefault();
+        const chosenIcon = document.querySelector('input[name="accIcon"]:checked')?.value || 'wallet';
         const payload = {
           id: existing ? existing.id : uid('acc'),
           name: document.getElementById('accName').value.trim(),
           initialBalance: Number(document.getElementById('accInit').value) || 0,
           owner: document.getElementById('accOwner').value,
-          icon: existing?.icon || 'wallet',
+          icon: chosenIcon,
           color: document.getElementById('accColor').value
         };
         if (existing) {
@@ -1698,6 +2208,7 @@
         } else data.accounts.push(payload);
         saveData(); closeModal(); renderAll();
         showToast('Dompet disimpan');
+        if (!existing && typeof onCreated === 'function') onCreated(payload);
       });
       if (existing) {
         document.getElementById('btnAccDel').addEventListener('click', () => {
@@ -1710,8 +2221,9 @@
     }
 
     /* ---------- Modal: Add/Edit Category ---------- */
-    function openCategoryModal(editId) {
+    function openCategoryModal(editId, defaultType = 'expense', onCreated = null) {
       const existing = editId ? getCategory(editId) : null;
+      const initType = existing ? existing.type : defaultType;
       openModal(`
         <div class="p-5">
           <div class="flex items-center justify-between mb-4">
@@ -1727,8 +2239,8 @@
               <div>
                 <label class="block text-xs font-semibold muted mb-1">Tipe</label>
                 <select id="catType" class="w-full rounded-xl px-3 py-2.5">
-                  <option value="expense" ${existing?.type !== 'income' ? 'selected' : ''}>Pengeluaran</option>
-                  <option value="income" ${existing?.type === 'income' ? 'selected' : ''}>Pemasukan</option>
+                  <option value="expense" ${initType !== 'income' ? 'selected' : ''}>Pengeluaran</option>
+                  <option value="income" ${initType === 'income' ? 'selected' : ''}>Pemasukan</option>
                 </select>
               </div>
               <div>
@@ -1773,6 +2285,7 @@
         } else data.categories.push(payload);
         saveData(); closeModal(); renderAll();
         showToast('Kategori disimpan');
+        if (!existing && typeof onCreated === 'function') onCreated(payload);
       });
       if (existing) {
         document.getElementById('btnCatDel').addEventListener('click', () => {
