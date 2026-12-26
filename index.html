@@ -550,7 +550,7 @@
        ============================================================ */
     const APP_CONFIG = {
       name: 'MyMoney Family',
-      version: 'v1.2.0',
+      version: 'v1.3.0',
       author: '@ainurridhaaa',
       updatedAt: '26 Desember 2026',
       // Whitelist email Google yang diizinkan (otomatis dicek huruf kecil)
@@ -572,6 +572,17 @@
 
     // Tambahkan entri baru di paling atas setiap kali Anda mengupdate fitur
     const CHANGELOG = [
+      {
+        version: 'v1.3.0',
+        date: '26 Des 2026',
+        title: 'Kalender/Jam Instan, Reset Aman & Picker Ikon Visual',
+        items: [
+          'Klik Tanggal atau Jam di form transaksi langsung membuka kalender/jam HP tanpa sub-menu tambahan.',
+          'Pembaruan Delete & Reset: opsi Mulai dari Awal (hapus seluruh riwayat transaksi & nolkan saldo) dengan proteksi ketik kode konfirmasi dan centang persetujuan.',
+          'Form Kategori disederhanakan: tanpa dropdown Tipe (otomatis mengikuti konteks Income/Expense).',
+          'Pilihan ikon kategori diubah menjadi grid preview gambar logo langsung (tanpa teks nama ikon) yang mengikuti warna terpilih.'
+        ]
+      },
       {
         version: 'v1.2.0',
         date: '26 Des 2026',
@@ -1396,9 +1407,12 @@
       const incCats = data.categories.filter(c => c.type === 'income');
       const expCats = data.categories.filter(c => c.type === 'expense');
 
-      const sectionHtml = (title, items) => `
+      const sectionHtml = (title, items, typeKey) => `
         <div>
-          <div class="text-sm font-bold mb-2">${title} (${items.length})</div>
+          <div class="flex items-center justify-between mb-2">
+            <div class="text-sm font-bold">${title} (${items.length})</div>
+            <button data-add-cat-type="${typeKey}" class="text-[11px] font-bold px-2.5 py-1 rounded-lg surface-2 border border-theme hover:opacity-80">+ Tambah</button>
+          </div>
           <div class="surface rounded-2xl border border-theme divide-y divide-[var(--border)] overflow-hidden">
             ${items.map(c => `
               <div class="flex items-center justify-between px-3.5 py-2.5">
@@ -1419,15 +1433,14 @@
 
       el.innerHTML = `
         <div class="p-4 space-y-5">
-          <div class="flex justify-end">
-            <button id="btnAddCat" class="text-xs font-bold px-3 py-1.5 rounded-lg btn-accent">+ Tambah Kategori</button>
-          </div>
-          ${sectionHtml('Income categories', incCats)}
-          ${sectionHtml('Expense categories', expCats)}
+          ${sectionHtml('Income categories', incCats, 'income')}
+          ${sectionHtml('Expense categories', expCats, 'expense')}
         </div>
       `;
 
-      document.getElementById('btnAddCat').addEventListener('click', () => openCategoryModal(null));
+      el.querySelectorAll('[data-add-cat-type]').forEach(btn => {
+        btn.addEventListener('click', () => openCategoryModal(null, btn.dataset.addCatType));
+      });
       el.querySelectorAll('[data-edit-cat]').forEach(btn => {
         btn.addEventListener('click', () => openCategoryModal(btn.dataset.editCat));
       });
@@ -1698,14 +1711,20 @@
           </div>
         </div>
 
-        <!-- Bottom Date & Time Bar -->
+        <!-- Bottom Date & Time Bar (1-tap langsung buka kalender / jam native HP) -->
         <div class="grid grid-cols-2 divide-x divide-[var(--border)] border-t border-theme surface shrink-0 h-12">
-          <button type="button" id="txPickDate" class="flex items-center justify-center gap-2 text-sm font-semibold hover:opacity-80">
-            <i data-lucide="calendar" class="w-4 h-4 muted"></i><span>${esc(formatDisplayDate(txDraft.date))}</span>
-          </button>
-          <button type="button" id="txPickTime" class="flex items-center justify-center gap-2 text-sm font-semibold hover:opacity-80">
-            <i data-lucide="clock" class="w-4 h-4 muted"></i><span>${esc(formatTime12(txDraft.time))}</span>
-          </button>
+          <div class="relative flex items-center justify-center gap-2 text-sm font-semibold hover:opacity-80">
+            <i data-lucide="calendar" class="w-4 h-4 muted pointer-events-none"></i>
+            <span id="txDateLabel" class="pointer-events-none">${esc(formatDisplayDate(txDraft.date))}</span>
+            <input id="txDateNative" type="date" value="${txDraft.date}" aria-label="Pilih tanggal"
+              style="position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;border:none;background:transparent;" />
+          </div>
+          <div class="relative flex items-center justify-center gap-2 text-sm font-semibold hover:opacity-80">
+            <i data-lucide="clock" class="w-4 h-4 muted pointer-events-none"></i>
+            <span id="txTimeLabel" class="pointer-events-none">${esc(formatTime12(txDraft.time))}</span>
+            <input id="txTimeNative" type="time" value="${txDraft.time}" aria-label="Pilih jam"
+              style="position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;border:none;background:transparent;" />
+          </div>
         </div>
       `;
 
@@ -1781,44 +1800,32 @@
         });
       });
 
-      document.getElementById('txPickDate').addEventListener('click', () => {
-        openModal(`
-          <div class="p-5">
-            <div class="font-bold text-base mb-3">Pilih Tanggal</div>
-            <input id="modalDateInput" type="date" value="${txDraft.date}" class="w-full rounded-xl px-3.5 py-3 text-base font-semibold mb-4" />
-            <div class="flex gap-2">
-              <button type="button" id="btnDateCancel" class="flex-1 py-2.5 rounded-xl font-bold surface-2 border border-theme">CANCEL</button>
-              <button type="button" id="btnDateOk" class="flex-1 py-2.5 rounded-xl font-bold btn-accent">OK</button>
-            </div>
-          </div>
-        `);
-        document.getElementById('btnDateCancel').addEventListener('click', closeModal);
-        document.getElementById('btnDateOk').addEventListener('click', () => {
-          const v = document.getElementById('modalDateInput').value;
-          if (v) txDraft.date = v;
-          closeModal();
-          renderTxOverlay();
-        });
+      const nativeDateEl = document.getElementById('txDateNative');
+      nativeDateEl.addEventListener('click', () => {
+        if (typeof nativeDateEl.showPicker === 'function') {
+          try { nativeDateEl.showPicker(); } catch (e) {}
+        }
+      });
+      nativeDateEl.addEventListener('change', (e) => {
+        if (e.target.value) {
+          txDraft.date = e.target.value;
+          const lbl = document.getElementById('txDateLabel');
+          if (lbl) lbl.textContent = formatDisplayDate(txDraft.date);
+        }
       });
 
-      document.getElementById('txPickTime').addEventListener('click', () => {
-        openModal(`
-          <div class="p-5">
-            <div class="font-bold text-base mb-3">Pilih Jam</div>
-            <input id="modalTimeInput" type="time" value="${txDraft.time}" class="w-full rounded-xl px-3.5 py-3 text-base font-semibold mb-4" />
-            <div class="flex gap-2">
-              <button type="button" id="btnTimeCancel" class="flex-1 py-2.5 rounded-xl font-bold surface-2 border border-theme">CANCEL</button>
-              <button type="button" id="btnTimeOk" class="flex-1 py-2.5 rounded-xl font-bold btn-accent">OK</button>
-            </div>
-          </div>
-        `);
-        document.getElementById('btnTimeCancel').addEventListener('click', closeModal);
-        document.getElementById('btnTimeOk').addEventListener('click', () => {
-          const v = document.getElementById('modalTimeInput').value;
-          if (v) txDraft.time = v;
-          closeModal();
-          renderTxOverlay();
-        });
+      const nativeTimeEl = document.getElementById('txTimeNative');
+      nativeTimeEl.addEventListener('click', () => {
+        if (typeof nativeTimeEl.showPicker === 'function') {
+          try { nativeTimeEl.showPicker(); } catch (e) {}
+        }
+      });
+      nativeTimeEl.addEventListener('change', (e) => {
+        if (e.target.value) {
+          txDraft.time = e.target.value;
+          const lbl = document.getElementById('txTimeLabel');
+          if (lbl) lbl.textContent = formatTime12(txDraft.time);
+        }
       });
 
       if (txDraft.editId) {
@@ -2220,80 +2227,99 @@
       }
     }
 
-    /* ---------- Modal: Add/Edit Category ---------- */
+    /* ---------- Modal: Add/Edit Category (Tanpa dropdown Tipe + Grid Ikon Visual) ---------- */
     function openCategoryModal(editId, defaultType = 'expense', onCreated = null) {
       const existing = editId ? getCategory(editId) : null;
-      const initType = existing ? existing.type : defaultType;
-      openModal(`
-        <div class="p-5">
-          <div class="flex items-center justify-between mb-4">
-            <div class="font-bold">${existing ? 'Edit Kategori' : 'Tambah Kategori'}</div>
-            <button id="btnCatClose" class="p-1 muted"><i data-lucide="x" class="w-5 h-5"></i></button>
+      const fixedType = existing ? existing.type : defaultType;
+      let chosenIcon = existing?.icon || ICON_OPTIONS[0];
+      let chosenColor = existing?.color || COLOR_OPTIONS[0];
+
+      const renderCatModal = () => {
+        const curName = document.getElementById('catName') ? document.getElementById('catName').value : (existing ? existing.name : '');
+        openModal(`
+          <div class="p-5">
+            <div class="flex items-center justify-between mb-4">
+              <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded-full flex items-center justify-center text-white shrink-0" style="background:${chosenColor};">
+                  <i data-lucide="${chosenIcon}" class="w-5 h-5"></i>
+                </div>
+                <div>
+                  <div class="font-bold text-base leading-tight">${existing ? 'Edit Kategori' : 'Tambah Kategori'}</div>
+                  <div class="text-[11px] muted">${fixedType === 'income' ? 'Income' : 'Expense'}</div>
+                </div>
+              </div>
+              <button id="btnCatClose" class="p-1 muted"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <form id="catForm" class="space-y-4 text-sm">
+              <div>
+                <label class="block text-xs font-semibold muted mb-1">Nama Kategori</label>
+                <input id="catName" type="text" required value="${esc(curName)}" placeholder="Misal: Susu Anak, Listrik" class="w-full rounded-xl px-3.5 py-2.5" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold muted mb-2">Warna</label>
+                <div class="flex flex-wrap gap-2.5">
+                  ${COLOR_OPTIONS.map(col => `
+                    <button type="button" data-cat-color="${col}" aria-label="Pilih warna ${col}"
+                      class="w-7 h-7 rounded-full transition ${chosenColor === col ? 'ring-2 ring-offset-2 ring-[var(--text-main)] scale-110' : 'opacity-85 hover:opacity-100'}"
+                      style="background:${col};"></button>
+                  `).join('')}
+                </div>
+              </div>
+              <div>
+                <label class="block text-xs font-semibold muted mb-2">Ikon</label>
+                <div class="grid grid-cols-5 gap-2 max-h-44 overflow-y-auto p-1">
+                  ${ICON_OPTIONS.map(ic => `
+                    <button type="button" data-cat-icon="${ic}" aria-label="Pilih ikon"
+                      class="h-11 rounded-xl flex items-center justify-center transition border ${chosenIcon === ic ? 'text-white border-transparent scale-105 shadow-sm' : 'surface-2 border-theme hover:opacity-80'}"
+                      style="${chosenIcon === ic ? `background:${chosenColor};` : ''}">
+                      <i data-lucide="${ic}" class="w-5 h-5"></i>
+                    </button>
+                  `).join('')}
+                </div>
+              </div>
+              <div class="flex gap-2 pt-1">
+                ${existing ? `<button type="button" id="btnCatDel" class="px-4 py-2.5 rounded-xl font-bold tx-expense surface-2 border border-theme">Hapus</button>` : ''}
+                <button type="submit" class="flex-1 py-2.5 rounded-xl font-bold btn-accent">Simpan</button>
+              </div>
+            </form>
           </div>
-          <form id="catForm" class="space-y-3 text-sm">
-            <div>
-              <label class="block text-xs font-semibold muted mb-1">Nama Kategori</label>
-              <input id="catName" type="text" required value="${existing ? esc(existing.name) : ''}" placeholder="Misal: Susu Anak, Listrik" class="w-full rounded-xl px-3.5 py-2.5" />
-            </div>
-            <div class="grid grid-cols-2 gap-2.5">
-              <div>
-                <label class="block text-xs font-semibold muted mb-1">Tipe</label>
-                <select id="catType" class="w-full rounded-xl px-3 py-2.5">
-                  <option value="expense" ${initType !== 'income' ? 'selected' : ''}>Pengeluaran</option>
-                  <option value="income" ${initType === 'income' ? 'selected' : ''}>Pemasukan</option>
-                </select>
-              </div>
-              <div>
-                <label class="block text-xs font-semibold muted mb-1">Ikon</label>
-                <select id="catIcon" class="w-full rounded-xl px-3 py-2.5">
-                  ${ICON_OPTIONS.map(ic => `<option value="${ic}" ${existing?.icon === ic ? 'selected' : ''}>${ic}</option>`).join('')}
-                </select>
-              </div>
-            </div>
-            <div>
-              <label class="block text-xs font-semibold muted mb-1">Warna</label>
-              <div class="flex flex-wrap gap-2">
-                ${COLOR_OPTIONS.map((col, idx) => `
-                  <label class="cursor-pointer">
-                    <input type="radio" name="catColor" value="${col}" class="sr-only peer" ${(existing ? existing.color === col : idx === 0) ? 'checked' : ''} />
-                    <span class="block w-7 h-7 rounded-full peer-checked:ring-2 peer-checked:ring-offset-2" style="background:${col};"></span>
-                  </label>
-                `).join('')}
-              </div>
-            </div>
-            <div class="flex gap-2 pt-2">
-              ${existing ? `<button type="button" id="btnCatDel" class="px-4 py-2.5 rounded-xl font-bold tx-expense surface-2 border border-theme">Hapus</button>` : ''}
-              <button type="submit" class="flex-1 py-2.5 rounded-xl font-bold btn-accent">Simpan</button>
-            </div>
-          </form>
-        </div>
-      `);
-      document.getElementById('btnCatClose').addEventListener('click', closeModal);
-      document.getElementById('catForm').addEventListener('submit', (e) => {
-        e.preventDefault();
-        const checkedColor = document.querySelector('input[name="catColor"]:checked')?.value || COLOR_OPTIONS[0];
-        const payload = {
-          id: existing ? existing.id : uid('cat'),
-          name: document.getElementById('catName').value.trim(),
-          type: document.getElementById('catType').value,
-          icon: document.getElementById('catIcon').value,
-          color: checkedColor
-        };
-        if (existing) {
-          const i = data.categories.findIndex(c => c.id === existing.id);
-          if (i >= 0) data.categories[i] = payload;
-        } else data.categories.push(payload);
-        saveData(); closeModal(); renderAll();
-        showToast('Kategori disimpan');
-        if (!existing && typeof onCreated === 'function') onCreated(payload);
-      });
-      if (existing) {
-        document.getElementById('btnCatDel').addEventListener('click', () => {
-          data.categories = data.categories.filter(c => c.id !== existing.id);
-          saveData(); closeModal(); renderAll();
-          showToast('Kategori dihapus');
+        `);
+
+        document.getElementById('btnCatClose').addEventListener('click', closeModal);
+        document.querySelectorAll('[data-cat-color]').forEach(btn => {
+          btn.addEventListener('click', () => { chosenColor = btn.dataset.catColor; renderCatModal(); });
         });
-      }
+        document.querySelectorAll('[data-cat-icon]').forEach(btn => {
+          btn.addEventListener('click', () => { chosenIcon = btn.dataset.catIcon; renderCatModal(); });
+        });
+        document.getElementById('catForm').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const nameVal = document.getElementById('catName').value.trim();
+          if (!nameVal) return showToast('Nama kategori wajib diisi');
+          const payload = {
+            id: existing ? existing.id : uid('cat'),
+            name: nameVal,
+            type: fixedType,
+            icon: chosenIcon,
+            color: chosenColor
+          };
+          if (existing) {
+            const i = data.categories.findIndex(c => c.id === existing.id);
+            if (i >= 0) data.categories[i] = payload;
+          } else data.categories.push(payload);
+          saveData(); closeModal(); renderAll();
+          showToast('Kategori disimpan');
+          if (!existing && typeof onCreated === 'function') onCreated(payload);
+        });
+        if (existing) {
+          document.getElementById('btnCatDel').addEventListener('click', () => {
+            data.categories = data.categories.filter(c => c.id !== existing.id);
+            saveData(); closeModal(); renderAll();
+            showToast('Kategori dihapus');
+          });
+        }
+      };
+      renderCatModal();
     }
 
     /* ---------- Modal: Preferences & Tema Per-User ---------- */
@@ -2464,28 +2490,81 @@
       });
     }
 
-    /* ---------- Modal: Reset Confirmation ---------- */
+    /* ---------- Modal: Reset Semua Progress (Mulai dari Awal, Proteksi Ganda) ---------- */
     function openResetModal() {
+      const CONFIRM_CODE = 'HAPUS-SEMUA-DATA';
       openModal(`
         <div class="p-5">
-          <div class="font-bold text-base tx-expense mb-2">Delete &amp; Reset Data?</div>
-          <p class="text-xs muted mb-4">Semua perubahan lokal akan dikembalikan ke data awal contoh. Pastikan Anda sudah melakukan <b>Backup JSON</b> jika diperlukan.</p>
+          <div class="flex items-center justify-between mb-2">
+            <div class="font-bold text-base tx-expense flex items-center gap-2">
+              <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+              <span>Reset Semua Progress</span>
+            </div>
+            <button id="btnRstClose" class="p-1 muted"><i data-lucide="x" class="w-5 h-5"></i></button>
+          </div>
+          <p class="text-xs muted mb-3">
+            Tindakan ini akan <b>menghapus seluruh histori transaksi &amp; budget</b> serta <b>mengenolkan saldo awal dompet</b> (di HP Anda dan HP pasangan jika sedang sync Firebase). Sangat disarankan download <b>Backup JSON</b> terlebih dahulu.
+          </p>
+
+          <div class="space-y-2.5 text-xs mb-3">
+            <label class="flex items-start gap-2 p-2.5 rounded-xl border border-theme surface-2 cursor-pointer">
+              <input type="radio" name="resetMode" value="fresh" checked class="mt-0.5" />
+              <span><b>Mulai dari awal (Rekomendasi):</b> Hapus semua transaksi &amp; budget, nolkan saldo dompet, tetapi <b>simpan</b> daftar dompet &amp; kategori Anda.</span>
+            </label>
+            <label class="flex items-start gap-2 p-2.5 rounded-xl border border-theme surface-2 cursor-pointer">
+              <input type="radio" name="resetMode" value="demo" class="mt-0.5" />
+              <span><b>Kembalikan ke data contoh:</b> Pulihkan data simulasi bawaan awal.</span>
+            </label>
+          </div>
+
+          <div class="p-3 rounded-xl border border-theme surface mb-3 text-xs">
+            <div class="muted mb-1.5">Untuk mengonfirmasi, ketik persis kode berikut (huruf besar &amp; tanda strip):</div>
+            <div class="font-mono font-extrabold text-sm tracking-wider text-center py-1.5 px-2 rounded-lg surface-2 select-all mb-2">${CONFIRM_CODE}</div>
+            <input id="rstConfirmInput" type="text" autocomplete="off" placeholder="Ketik ${CONFIRM_CODE}" class="w-full rounded-xl px-3 py-2 text-sm font-mono font-bold text-center" />
+          </div>
+
+          <label class="flex items-start gap-2 text-xs mb-4 cursor-pointer">
+            <input id="rstConfirmCheck" type="checkbox" class="mt-0.5 w-4 h-4 shrink-0" />
+            <span class="muted">Saya yakin dan mengerti bahwa data yang dihapus tidak bisa dikembalikan tanpa Backup JSON.</span>
+          </label>
+
           <div class="flex gap-2">
-            <button id="btnRstCancel" class="flex-1 py-2.5 rounded-xl font-bold surface-2 border border-theme">Batal</button>
-            <button id="btnRstConfirm" class="flex-1 py-2.5 rounded-xl font-bold text-white" style="background:var(--expense);">Ya, Reset</button>
+            <button id="btnRstCancel" class="flex-1 py-2.5 rounded-xl font-bold surface-2 border border-theme text-sm">Batal</button>
+            <button id="btnRstConfirm" disabled class="flex-1 py-2.5 rounded-xl font-bold text-white text-sm opacity-40 cursor-not-allowed transition" style="background:var(--expense);">Hapus &amp; Reset</button>
           </div>
         </div>
       `);
+
+      const inputEl = document.getElementById('rstConfirmInput');
+      const checkEl = document.getElementById('rstConfirmCheck');
+      const btnOk = document.getElementById('btnRstConfirm');
+
+      const validateReset = () => {
+        const ok = (inputEl.value.trim() === CONFIRM_CODE) && checkEl.checked;
+        btnOk.disabled = !ok;
+        btnOk.classList.toggle('opacity-40', !ok);
+        btnOk.classList.toggle('cursor-not-allowed', !ok);
+      };
+      inputEl.addEventListener('input', validateReset);
+      checkEl.addEventListener('change', validateReset);
+
+      document.getElementById('btnRstClose').addEventListener('click', closeModal);
       document.getElementById('btnRstCancel').addEventListener('click', closeModal);
-      document.getElementById('btnRstConfirm').addEventListener('click', () => {
-        data = createDefaultData();
-        prefs = createDefaultPrefs();
+      btnOk.addEventListener('click', () => {
+        if (btnOk.disabled) return;
+        const mode = document.querySelector('input[name="resetMode"]:checked')?.value || 'fresh';
+        if (mode === 'fresh') {
+          data.transactions = [];
+          data.budgets = {};
+          data.accounts = data.accounts.map(a => Object.assign({}, a, { initialBalance: 0 }));
+          showToast('Semua histori dihapus. Selamat memulai dari awal!');
+        } else {
+          data = createDefaultData();
+          showToast('Data dikembalikan ke contoh awal');
+        }
         saveData();
-        savePrefs();
-        applyActiveUserTheme();
         closeModal();
         renderAll();
-        showToast('Data berhasil di-reset');
       });
     }
 
