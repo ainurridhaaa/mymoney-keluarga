@@ -280,6 +280,41 @@
       transition: transform 0.15s ease;
     }
     .fab:active { transform: scale(0.92); }
+    .speed-dial-backdrop {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.35);
+      z-index: 28; display: none;
+    }
+    .speed-dial-backdrop.open { display: block; }
+    .speed-dial-menu {
+      position: fixed; bottom: 148px; right: max(18px, calc(50% - 242px));
+      z-index: 29; display: none; flex-direction: column; align-items: flex-end; gap: 10px;
+    }
+    .speed-dial-menu.open { display: flex; }
+    .speed-dial-item {
+      display: flex; align-items: center; gap: 10px;
+      padding: 10px 14px; border-radius: 9999px;
+      background: var(--bg-surface); color: var(--text-main);
+      border: 1px solid var(--border);
+      box-shadow: 0 6px 18px rgba(0,0,0,0.2);
+      font-size: 13px; font-weight: 700;
+      transition: transform 0.12s ease;
+    }
+    .speed-dial-item:active { transform: scale(0.96); }
+    .ai-loading-overlay {
+      position: fixed; inset: 0; z-index: 95;
+      background: rgba(15,23,42,0.72); color: #fff;
+      display: none; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+      padding: 24px; text-align: center;
+    }
+    .ai-loading-overlay.open { display: flex; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .spinner {
+      width: 42px; height: 42px; border-radius: 9999px;
+      border: 4px solid rgba(255,255,255,0.25); border-top-color: #4ade80;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes pulseMic { 0%,100% { transform: scale(1); } 50% { transform: scale(1.1); } }
+    .mic-pulse { animation: pulseMic 1.1s ease-in-out infinite; }
     .drawer-backdrop {
       position: fixed; inset: 0; background: rgba(0,0,0,0.45);
       z-index: 60; opacity: 0; pointer-events: none; transition: opacity 0.2s ease;
@@ -456,9 +491,30 @@
       <section id="tabCategories" class="tab-view hidden"></section>
     </main>
 
+    <!-- SPEED DIAL (v1.7.0) -->
+    <div id="speedDialBackdrop" class="speed-dial-backdrop"></div>
+    <div id="speedDialMenu" class="speed-dial-menu">
+      <button type="button" id="sdVoice" class="speed-dial-item">
+        <span>Voice Note (AI)</span>
+        <span class="w-8 h-8 rounded-full flex items-center justify-center text-white" style="background:#db2777;"><i data-lucide="mic" class="w-4 h-4"></i></span>
+      </button>
+      <button type="button" id="sdGallery" class="speed-dial-item">
+        <span>Pilih Foto Struk</span>
+        <span class="w-8 h-8 rounded-full flex items-center justify-center text-white" style="background:#2563eb;"><i data-lucide="image" class="w-4 h-4"></i></span>
+      </button>
+      <button type="button" id="sdCamera" class="speed-dial-item">
+        <span>Foto Struk (Kamera)</span>
+        <span class="w-8 h-8 rounded-full flex items-center justify-center text-white" style="background:#059669;"><i data-lucide="camera" class="w-4 h-4"></i></span>
+      </button>
+      <button type="button" id="sdManual" class="speed-dial-item">
+        <span>Catat Manual</span>
+        <span class="w-8 h-8 rounded-full flex items-center justify-center btn-accent"><i data-lucide="calculator" class="w-4 h-4"></i></span>
+      </button>
+    </div>
+
     <!-- FLOATING ACTION BUTTON -->
     <button id="btnFab" class="fab" aria-label="Tambah baru">
-      <i data-lucide="plus" class="w-7 h-7"></i>
+      <i id="fabIcon" data-lucide="plus" class="w-7 h-7"></i>
     </button>
 
     <!-- BOTTOM NAVIGATION -->
@@ -562,8 +618,17 @@
   <!-- TOAST -->
   <div id="toast" class="toast"></div>
 
-  <!-- Hidden file input for JSON restore -->
+  <!-- AI Loading Overlay -->
+  <div id="aiLoadingOverlay" class="ai-loading-overlay">
+    <div class="spinner"></div>
+    <div id="aiLoadingTitle" class="text-base font-bold">Gemini sedang membaca...</div>
+    <div id="aiLoadingSub" class="text-xs opacity-80">Mohon tunggu sebentar</div>
+  </div>
+
+  <!-- Hidden file inputs -->
   <input id="restoreFileInput" type="file" accept=".json,application/json" class="hidden" />
+  <input id="aiCameraInput" type="file" accept="image/*" capture="environment" class="hidden" />
+  <input id="aiGalleryInput" type="file" accept="image/*" class="hidden" />
 
   <script>
     /* ============================================================
@@ -571,7 +636,7 @@
        ============================================================ */
     const APP_CONFIG = {
       name: 'Dompet Berdua',
-      version: 'v1.6.2',
+      version: 'v1.7.0',
       author: '@ainurridhaaa',
       updatedAt: '26 Desember 2026',
       // Whitelist email Google yang diizinkan (otomatis dicek huruf kecil)
@@ -593,6 +658,18 @@
 
     // Tambahkan entri baru di paling atas setiap kali Anda mengupdate fitur
     const CHANGELOG = [
+      {
+        version: 'v1.7.0',
+        date: '28 Des 2026',
+        title: 'AI Scan Struk, Voice Note Gemini & Format Rupiah Otomatis',
+        items: [
+          'Format Rupiah otomatis (Rp 1.000.000) saat mengetik di kalkulator transaksi, saldo awal dompet, dan limit budget.',
+          'Tombol cepat 000 dan tombol C (hapus semua) di kalkulator transaksi.',
+          'Indikator sisa budget bulan ini langsung muncul saat memilih kategori pengeluaran yang memiliki budget.',
+          'Menu cepat (Speed Dial) pada tombol +: Catat Manual, Scan Struk / Galeri, dan Rekam Voice Note (AI).',
+          'Integrasi Gemini API gratis (API Key disimpan aman hanya di memori lokal masing-masing HP, tidak di GitHub).'
+        ]
+      },
       {
         version: 'v1.6.2',
         date: '27 Des 2026',
@@ -707,6 +784,8 @@
     const STORAGE_KEY_DATA = 'mymoney_family_data_v1';
     const STORAGE_KEY_PREFS = 'mymoney_family_prefs_v1';
     const STORAGE_KEY_USER = 'mymoney_family_active_user_v1';
+    const STORAGE_KEY_GEMINI_KEY = 'dompet_berdua_gemini_key_v1';
+    const STORAGE_KEY_GEMINI_MODEL = 'dompet_berdua_gemini_model_v1';
 
     const ICON_OPTIONS = [
       'car', 'utensils', 'coffee', 'shopping-cart', 'sprout', 'briefcase',
@@ -1597,6 +1676,10 @@
       } else if (top === 'drawer') {
         document.getElementById('drawerBackdrop').classList.remove('open');
         document.getElementById('drawerPanel').classList.remove('open');
+      } else if (top === 'speeddial') {
+        document.getElementById('speedDialBackdrop').classList.remove('open');
+        document.getElementById('speedDialMenu').classList.remove('open');
+        document.getElementById('btnFab').style.transform = '';
       } else if (top === 'search') {
         searchQuery = '';
         document.getElementById('searchInput').value = '';
@@ -2428,6 +2511,293 @@
       setTimeout(() => window.print(), 150);
     }
 
+    /* ============================================================
+       v1.7.0 — SPEED DIAL & AI GEMINI (FOTO STRUK + VOICE NOTE)
+       ============================================================ */
+    let _speedDialOpen = false;
+    function openSpeedDial() {
+      _speedDialOpen = true;
+      document.getElementById('speedDialBackdrop').classList.add('open');
+      document.getElementById('speedDialMenu').classList.add('open');
+      document.getElementById('btnFab').style.transform = 'rotate(45deg)';
+      pushBackLayer('speeddial');
+    }
+    function closeSpeedDial() {
+      if (!_speedDialOpen && !document.getElementById('speedDialMenu').classList.contains('open')) return;
+      _speedDialOpen = false;
+      document.getElementById('speedDialBackdrop').classList.remove('open');
+      document.getElementById('speedDialMenu').classList.remove('open');
+      document.getElementById('btnFab').style.transform = '';
+      removeBackLayer('speeddial');
+    }
+
+    function showAiLoading(title, sub = 'Mohon tunggu sebentar...') {
+      document.getElementById('aiLoadingTitle').textContent = title;
+      document.getElementById('aiLoadingSub').textContent = sub;
+      document.getElementById('aiLoadingOverlay').classList.add('open');
+    }
+    function hideAiLoading() {
+      document.getElementById('aiLoadingOverlay').classList.remove('open');
+    }
+
+    function ensureGeminiKey() {
+      const k = (safeGetStorage(STORAGE_KEY_GEMINI_KEY) || '').trim();
+      if (k) return k;
+      openModal(`
+        <div class="p-5">
+          <div class="flex items-center justify-between mb-2">
+            <div class="font-bold text-base">Aktifkan AI Scanner (Gratis)</div>
+            <button type="button" id="aiNeedClose" class="p-1 muted"><i data-lucide="x" class="w-5 h-5"></i></button>
+          </div>
+          <p class="text-xs muted mb-4">Untuk membaca foto struk dan voice note dengan Gemini, masukkan API Key gratis dari <b>aistudio.google.com/apikey</b> di menu <b>Preferences</b>. Key disimpan <b>aman hanya di HP ini</b>.</p>
+          <div class="flex gap-2">
+            <button type="button" id="aiNeedCancel" class="flex-1 py-2.5 rounded-xl font-bold surface-2 border border-theme text-sm">Nanti</button>
+            <button type="button" id="aiNeedOpenPref" class="flex-1 py-2.5 rounded-xl font-bold btn-accent text-sm">Isi API Key</button>
+          </div>
+        </div>
+      `);
+      document.getElementById('aiNeedClose').addEventListener('click', closeModal);
+      document.getElementById('aiNeedCancel').addEventListener('click', closeModal);
+      document.getElementById('aiNeedOpenPref').addEventListener('click', () => { closeModal(); openPreferencesModal(); });
+      return null;
+    }
+
+    function compressImageToBase64(file, maxDim = 1280) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = reject;
+        reader.onload = () => {
+          const img = new Image();
+          img.onerror = reject;
+          img.onload = () => {
+            let w = img.width, h = img.height;
+            if (w > maxDim || h > maxDim) {
+              const r = Math.min(maxDim / w, maxDim / h);
+              w = Math.round(w * r);
+              h = Math.round(h * r);
+            }
+            const cv = document.createElement('canvas');
+            cv.width = w; cv.height = h;
+            cv.getContext('2d').drawImage(img, 0, 0, w, h);
+            const dataUrl = cv.toDataURL('image/jpeg', 0.82);
+            resolve({ mimeType: 'image/jpeg', base64: dataUrl.split(',')[1] });
+          };
+          img.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function blobToBase64(blob) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = reject;
+        reader.onload = () => resolve(String(reader.result).split(',')[1]);
+        reader.readAsDataURL(blob);
+      });
+    }
+
+    function buildGeminiPrompt(sourceType) {
+      const expCats = data.categories.filter(c => c.type === 'expense').map(c => c.name);
+      const incCats = data.categories.filter(c => c.type === 'income').map(c => c.name);
+      const accNames = data.accounts.map(a => a.name);
+      const today = toIsoDate(new Date());
+      const nowTime = getCurrentTimeHHMM();
+      return `Kamu adalah asisten pencatat keuangan rumah tangga Indonesia bernama Dompet Berdua.
+Analisis ${sourceType === 'image' ? 'foto struk/nota/screenshot transfer' : 'rekaman suara (voice note)'} ini, lalu ekstrak 1 transaksi ke format JSON.
+Daftar dompet tersedia: ${JSON.stringify(accNames)}.
+Daftar kategori expense tersedia: ${JSON.stringify(expCats)}.
+Daftar kategori income tersedia: ${JSON.stringify(incCats)}.
+Tanggal hari ini: ${today}. Jam saat ini: ${nowTime}.
+
+Kembalikan HANYA objek JSON dengan kunci:
+- "type": "expense" | "income" | "transfer"
+- "amount": angka bulat positif (Rupiah tanpa titik/Rp, contoh 50000)
+- "accountName": pilih paling cocok dari daftar dompet (kosongkan "" jika tidak disebut)
+- "toAccountName": khusus transfer, pilih paling cocok dari daftar dompet ("" jika bukan transfer)
+- "categoryName": pilih paling cocok dari daftar kategori sesuai type ("" jika transfer)
+- "date": "YYYY-MM-DD" (gunakan ${today} jika tidak terlihat/disebut)
+- "time": "HH:MM" 24 jam (gunakan ${nowTime} jika tidak terlihat/disebut)
+- "note": ringkasan singkat (nama toko / barang / keterangan, bahasa Indonesia)`;
+    }
+
+    function matchByName(list, query) {
+      if (!query) return null;
+      const q = String(query).trim().toLowerCase();
+      return list.find(it => it.name.toLowerCase() === q)
+        || list.find(it => it.name.toLowerCase().includes(q) || q.includes(it.name.toLowerCase()))
+        || null;
+    }
+
+    async function callGeminiExtract(sourceType, mimeType, base64Data) {
+      const apiKey = ensureGeminiKey();
+      if (!apiKey) return;
+      const model = safeGetStorage(STORAGE_KEY_GEMINI_MODEL) || 'gemini-2.5-flash';
+      showAiLoading(
+        sourceType === 'image' ? 'Gemini sedang membaca struk...' : 'Gemini sedang mendengar voice note...',
+        `Model: ${model}`
+      );
+      try {
+        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+        const body = {
+          contents: [{
+            parts: [
+              { text: buildGeminiPrompt(sourceType) },
+              { inlineData: { mimeType, data: base64Data } }
+            ]
+          }],
+          generationConfig: {
+            responseMimeType: 'application/json',
+            temperature: 0.1
+          }
+        };
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body)
+        });
+        const json = await res.json();
+        if (!res.ok) {
+          throw new Error(json?.error?.message || `HTTP ${res.status}`);
+        }
+        const rawText = json?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
+        const parsed = JSON.parse(rawText.replace(/```json|```/g, '').trim());
+        hideAiLoading();
+        applyAiDraftToTxOverlay(parsed);
+      } catch (err) {
+        hideAiLoading();
+        showToast('Gagal membaca AI: ' + (err?.message || 'Cek API Key / koneksi'));
+      }
+    }
+
+    function applyAiDraftToTxOverlay(parsed) {
+      const type = ['expense', 'income', 'transfer'].includes(parsed.type) ? parsed.type : 'expense';
+      const acc = matchByName(data.accounts, parsed.accountName);
+      const toAcc = type === 'transfer' ? matchByName(data.accounts, parsed.toAccountName) : null;
+      const catPool = data.categories.filter(c => c.type === type);
+      const cat = type !== 'transfer' ? matchByName(catPool, parsed.categoryName) : null;
+      const amt = Math.max(0, Math.round(Number(String(parsed.amount || 0).replace(/[^0-9.]/g, '')) || 0));
+
+      txDraft = {
+        editId: null,
+        type,
+        accountId: acc?.id || (data.accounts[0]?.id || ''),
+        toAccountId: toAcc?.id || '',
+        categoryId: cat?.id || '',
+        note: String(parsed.note || '').trim(),
+        expr: amt > 0 ? String(amt) : '0',
+        date: /^\d{4}-\d{2}-\d{2}$/.test(parsed.date || '') ? parsed.date : toIsoDate(new Date()),
+        time: /^\d{2}:\d{2}$/.test(parsed.time || '') ? parsed.time : getCurrentTimeHHMM(),
+        recordedBy: activeUser,
+        defaultExpCatId: '',
+        defaultIncCatId: ''
+      };
+      renderTxOverlay();
+      document.getElementById('txOverlay').classList.add('open');
+      document.getElementById('txOverlay').setAttribute('aria-hidden', 'false');
+      pushBackLayer('tx');
+      showToast('Hasil AI siap! Cek sebentar lalu ketuk SAVE');
+    }
+
+    async function handleAiImageFile(file) {
+      if (!file) return;
+      if (!ensureGeminiKey()) return;
+      try {
+        const { mimeType, base64 } = await compressImageToBase64(file);
+        await callGeminiExtract('image', mimeType, base64);
+      } catch (e) {
+        showToast('Gagal memproses foto');
+      }
+    }
+
+    let _mediaRecorder = null;
+    let _audioChunks = [];
+    let _recTimer = null;
+    let _recSeconds = 0;
+
+    function openVoiceRecorderModal() {
+      if (!ensureGeminiKey()) return;
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
+        showToast('Browser ini belum mendukung rekam suara');
+        return;
+      }
+      _audioChunks = [];
+      _recSeconds = 0;
+      let isRecording = false;
+
+      const render = () => {
+        openModal(`
+          <div class="p-6 text-center">
+            <div class="flex justify-between items-center mb-3">
+              <div class="font-bold text-base">Catat via Voice Note</div>
+              <button type="button" id="vrClose" class="p-1 muted"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <div class="text-xs muted mb-5">
+              Contoh: <i>"Beli bensin pertalite 50 ribu pakai Cash"</i> atau <i>"Gaji masuk 4 juta ke BSI"</i>
+            </div>
+            <button type="button" id="vrToggleBtn" class="w-20 h-20 mx-auto rounded-full flex items-center justify-center text-white shadow-lg transition ${isRecording ? 'mic-pulse' : ''}" style="background:${isRecording ? '#dc2626' : '#db2777'};">
+              <i data-lucide="${isRecording ? 'square' : 'mic'}" class="w-9 h-9"></i>
+            </button>
+            <div id="vrTimer" class="font-mono font-bold text-lg mt-4">${isRecording ? '00:' + String(_recSeconds).padStart(2, '0') : 'Siap rekam'}</div>
+            <div class="text-[11px] muted mt-1">${isRecording ? 'Ketuk tombol merah untuk selesai & kirim ke AI' : 'Ketuk mikrofon untuk mulai merekam (maks. 30 detik)'}</div>
+          </div>
+        `);
+
+        document.getElementById('vrClose').addEventListener('click', () => {
+          stopRecCleanup();
+          closeModal();
+        });
+
+        document.getElementById('vrToggleBtn').addEventListener('click', async () => {
+          if (!isRecording) {
+            try {
+              const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+              const mime = MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : (MediaRecorder.isTypeSupported('audio/mp4') ? 'audio/mp4' : '');
+              _mediaRecorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+              _audioChunks = [];
+              _mediaRecorder.ondataavailable = (ev) => { if (ev.data.size > 0) _audioChunks.push(ev.data); };
+              _mediaRecorder.onstop = async () => {
+                stream.getTracks().forEach(t => t.stop());
+                if (_audioChunks.length === 0) return;
+                const finalMime = _mediaRecorder.mimeType || 'audio/webm';
+                const blob = new Blob(_audioChunks, { type: finalMime });
+                const base64 = await blobToBase64(blob);
+                closeModal();
+                await callGeminiExtract('audio', finalMime.split(';')[0], base64);
+              };
+              _mediaRecorder.start();
+              isRecording = true;
+              _recSeconds = 0;
+              render();
+              _recTimer = setInterval(() => {
+                _recSeconds++;
+                const el = document.getElementById('vrTimer');
+                if (el) el.textContent = '00:' + String(_recSeconds).padStart(2, '0');
+                if (_recSeconds >= 30 && _mediaRecorder && _mediaRecorder.state === 'recording') {
+                  clearInterval(_recTimer);
+                  _mediaRecorder.stop();
+                }
+              }, 1000);
+            } catch (err) {
+              showToast('Izin mikrofon ditolak oleh HP');
+            }
+          } else {
+            clearInterval(_recTimer);
+            if (_mediaRecorder && _mediaRecorder.state === 'recording') _mediaRecorder.stop();
+          }
+        });
+      };
+      render();
+    }
+
+    function stopRecCleanup() {
+      clearInterval(_recTimer);
+      if (_mediaRecorder && _mediaRecorder.state === 'recording') {
+        _audioChunks = [];
+        try { _mediaRecorder.stop(); } catch (e) {}
+      }
+    }
+
     /* ---------- Modal: Display Options ---------- */
     function openDisplayOptionsModal() {
       const modes = [
@@ -2503,6 +2873,33 @@
       } catch (e) {
         return NaN;
       }
+    }
+
+    // Format ekspresi kalkulator agar langsung menampilkan Rp & titik ribuan saat mengetik
+    function formatLiveExpr(expr) {
+      const raw = String(expr || '0');
+      return raw.replace(/[0-9]+(\.[0-9]*)?/g, (tok) => {
+        const [intPart, decPart] = tok.split('.');
+        const cleanInt = intPart.replace(/^0+(?=\d)/, '') || '0';
+        const grouped = cleanInt.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+        return decPart !== undefined ? `Rp ${grouped},${decPart}` : `Rp ${grouped}`;
+      }).replace(/([+\-×÷])/g, ' $1 ').replace(/\s+/g, ' ').trim();
+    }
+
+    function getCategoryBudgetRemaining(catId, dateIso) {
+      if (!catId || !dateIso) return null;
+      const mKey = dateIso.slice(0, 7);
+      const limit = (data.budgets[mKey] && Number(data.budgets[mKey][catId])) || 0;
+      if (!(limit > 0)) return null;
+      const prefix = mKey + '-';
+      let spent = 0;
+      data.transactions.forEach(t => {
+        if (t.type === 'expense' && t.categoryId === catId && t.date.startsWith(prefix)) {
+          if (txDraft && txDraft.editId && t.id === txDraft.editId) return;
+          spent += Number(t.amount) || 0;
+        }
+      });
+      return { limit, spent, remaining: limit - spent };
     }
 
     /* ---------- Full-screen Add / Edit Transaction + Calculator (v1.2.0) ---------- */
@@ -2627,18 +3024,31 @@
             </div>
           </div>
 
+          <!-- Info Sisa Budget (muncul bila kategori pengeluaran punya budget bulan ini) -->
+          ${(() => {
+            if (txDraft.type !== 'expense' || !txDraft.categoryId) return '';
+            const b = getCategoryBudgetRemaining(txDraft.categoryId, txDraft.date);
+            if (!b) return '';
+            const over = b.remaining < 0;
+            return `<div class="px-3 py-1.5 rounded-xl text-[11px] font-semibold border border-theme flex items-center justify-between ${over ? 'surface text-red-500' : 'surface-2'}">
+              <span>Sisa budget ${esc(cat?.name || '')} bulan ini:</span>
+              <span class="font-extrabold ${over ? 'tx-expense' : 'tx-income'}">${formatRp(b.remaining)}</span>
+            </div>`;
+          })()}
+
           <!-- Notes -->
           <textarea id="txNoteInput" rows="2" placeholder="Add notes" class="w-full rounded-xl px-3.5 py-2.5 text-sm resize-none surface border border-theme flex-shrink-0">${esc(txDraft.note)}</textarea>
 
-          <!-- Calculator Display -->
-          <div class="surface-2 border border-theme rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2 min-h-[60px] mt-auto">
-            <div id="txCalcDisplay" class="flex-1 text-right text-3xl font-bold tracking-tight overflow-x-auto whitespace-nowrap">${esc(txDraft.expr)}</div>
-            <button type="button" id="txCalcBack" class="p-2 rounded-lg hover:opacity-70 muted shrink-0" aria-label="Hapus digit">
+          <!-- Calculator Display (Format Rupiah Otomatis) -->
+          <div class="surface-2 border border-theme rounded-xl px-3 py-2.5 flex items-center justify-between gap-2 min-h-[62px] mt-auto">
+            <button type="button" id="txCalcClear" class="text-xs font-extrabold px-2.5 py-1.5 rounded-lg surface border border-theme tx-expense shrink-0" aria-label="Bersihkan">C</button>
+            <div id="txCalcDisplay" class="flex-1 text-right text-2xl sm:text-3xl font-extrabold tracking-tight overflow-x-auto whitespace-nowrap">${esc(formatLiveExpr(txDraft.expr))}</div>
+            <button type="button" id="txCalcBack" class="p-1.5 rounded-lg hover:opacity-70 muted shrink-0" aria-label="Hapus digit">
               <i data-lucide="delete" class="w-6 h-6"></i>
             </button>
           </div>
 
-          <!-- Calculator Keypad 4x4 -->
+          <!-- Calculator Keypad 4x4 (dengan tombol cepat 000) -->
           <div class="grid grid-cols-4 gap-2" style="grid-template-rows: repeat(4, 52px);">
             <button type="button" data-key="+" class="calc-key calc-key-op">+</button>
             <button type="button" data-key="7" class="calc-key calc-key-num">7</button>
@@ -2657,7 +3067,7 @@
 
             <button type="button" data-key="÷" class="calc-key calc-key-op">÷</button>
             <button type="button" data-key="0" class="calc-key calc-key-num">0</button>
-            <button type="button" data-key="." class="calc-key calc-key-num">.</button>
+            <button type="button" data-key="000" class="calc-key calc-key-num" style="font-size:16px;font-weight:800;">000</button>
             <button type="button" data-key="=" class="calc-key calc-key-eq">=</button>
           </div>
         </div>
@@ -2714,8 +3124,16 @@
 
       const updateDisplay = () => {
         const disp = document.getElementById('txCalcDisplay');
-        if (disp) disp.textContent = txDraft.expr;
+        if (disp) {
+          disp.textContent = formatLiveExpr(txDraft.expr);
+          disp.scrollLeft = disp.scrollWidth;
+        }
       };
+
+      document.getElementById('txCalcClear').addEventListener('click', () => {
+        txDraft.expr = '0';
+        updateDisplay();
+      });
 
       document.getElementById('txCalcBack').addEventListener('click', () => {
         txDraft.expr = txDraft.expr.length > 1 ? txDraft.expr.slice(0, -1) : '0';
@@ -2741,11 +3159,18 @@
             } else {
               txDraft.expr += k;
             }
-          } else if (k === '.') {
+          } else if (k === '000') {
             const parts = txDraft.expr.split(/[+\-×÷]/);
-            if (!parts[parts.length - 1].includes('.')) txDraft.expr += '.';
+            const lastNum = parts[parts.length - 1];
+            if (lastNum && lastNum !== '0') txDraft.expr += '000';
           } else {
-            txDraft.expr = txDraft.expr === '0' ? k : txDraft.expr + k;
+            const parts = txDraft.expr.split(/[+\-×÷]/);
+            const lastNum = parts[parts.length - 1];
+            if (lastNum === '0') {
+              txDraft.expr = txDraft.expr.slice(0, -1) + k;
+            } else {
+              txDraft.expr += k;
+            }
           }
           updateDisplay();
         });
@@ -3063,6 +3488,7 @@
             <div>
               <label class="block text-xs font-semibold muted mb-1">Batas Anggaran (Rp)</label>
               <input id="bdgLimit" type="number" min="0" step="any" value="${cur}" placeholder="Contoh: 500000" class="w-full rounded-xl px-3.5 py-2.5 text-base font-bold" />
+              <div id="bdgPreview" class="text-xs font-extrabold tx-income mt-1">${cur ? formatRp(cur) : 'Rp 0'}</div>
             </div>
             <div class="flex gap-2 pt-1">
               ${cur ? `<button type="button" id="btnBdgDel" class="px-4 py-2.5 rounded-xl font-bold tx-expense surface-2 border border-theme">Hapus</button>` : ''}
@@ -3072,6 +3498,9 @@
         </div>
       `);
       document.getElementById('btnBdgClose').addEventListener('click', closeModal);
+      document.getElementById('bdgLimit').addEventListener('input', (e) => {
+        document.getElementById('bdgPreview').textContent = formatRp(Number(e.target.value) || 0);
+      });
       document.getElementById('bdgForm').addEventListener('submit', (e) => {
         e.preventDefault();
         const v = Number(document.getElementById('bdgLimit').value);
@@ -3104,6 +3533,7 @@
             <div>
               <label class="block text-xs font-semibold muted mb-1">Initial amount (Rp)</label>
               <input id="accInit" type="number" step="any" value="${existing ? existing.initialBalance : 0}" class="w-full rounded-xl px-3.5 py-2.5 font-bold" />
+              <div id="accInitPreview" class="text-xs font-extrabold tx-income mt-1">${formatRp(existing ? existing.initialBalance : 0)}</div>
               <div class="text-[10px] muted mt-1">*Saldo awal tidak dihitung sebagai pengeluaran/pemasukan di Analysis</div>
             </div>
             <div>
@@ -3147,6 +3577,9 @@
         </div>
       `);
       document.getElementById('btnAccClose').addEventListener('click', closeModal);
+      document.getElementById('accInit').addEventListener('input', (e) => {
+        document.getElementById('accInitPreview').textContent = formatRp(Number(e.target.value) || 0);
+      });
       const btnCancel = document.getElementById('btnAccCancel');
       if (btnCancel) btnCancel.addEventListener('click', closeModal);
       document.getElementById('accForm').addEventListener('submit', (e) => {
@@ -3316,6 +3749,24 @@
               <input id="prefDecimals" type="checkbox" ${prefs.showDecimals ? 'checked' : ''} class="w-4 h-4" />
             </label>
             <button id="btnPrefSave" class="w-full py-2.5 rounded-xl font-bold btn-accent">Simpan Pengaturan</button>
+
+            <div class="border-t border-theme pt-4 mt-4 space-y-2.5">
+              <div class="flex items-center justify-between">
+                <div class="text-xs font-bold uppercase tracking-wider muted">AI Scanner (Gemini Gratis)</div>
+                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${safeGetStorage(STORAGE_KEY_GEMINI_KEY) ? 'badge-bersama' : 'surface-2 muted'}">${safeGetStorage(STORAGE_KEY_GEMINI_KEY) ? 'Aktif' : 'Belum diisi'}</span>
+              </div>
+              <div class="text-[11px] muted leading-relaxed">
+                API Key disimpan <b>hanya di HP ini</b> (aman, tidak ikut di GitHub). Ambil gratis di <b>aistudio.google.com/apikey</b>.
+              </div>
+              <input id="prefGeminiKey" type="password" autocomplete="off" value="${esc(safeGetStorage(STORAGE_KEY_GEMINI_KEY) || '')}" placeholder="Tempel Gemini API Key (AIza...)" class="w-full rounded-xl px-3 py-2 text-xs font-mono" />
+              <div class="flex items-center gap-2">
+                <select id="prefGeminiModel" class="flex-1 rounded-xl px-3 py-2 text-xs">
+                  ${['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash'].map(m => `<option value="${m}" ${(safeGetStorage(STORAGE_KEY_GEMINI_MODEL) || 'gemini-2.5-flash') === m ? 'selected' : ''}>${m}</option>`).join('')}
+                </select>
+                <button type="button" id="btnSaveGeminiKey" class="px-3.5 py-2 rounded-xl font-bold text-xs btn-accent shrink-0">Simpan Key</button>
+              </div>
+              ${safeGetStorage(STORAGE_KEY_GEMINI_KEY) ? `<button type="button" id="btnDelGeminiKey" class="text-[11px] font-semibold tx-expense underline">Hapus API Key dari HP ini</button>` : ''}
+            </div>
           </div>
         </div>
       `);
@@ -3340,6 +3791,22 @@
         closeModal();
         showToast('Pengaturan disimpan');
       });
+      document.getElementById('btnSaveGeminiKey').addEventListener('click', () => {
+        const k = document.getElementById('prefGeminiKey').value.trim();
+        const m = document.getElementById('prefGeminiModel').value;
+        safeSetStorage(STORAGE_KEY_GEMINI_KEY, k);
+        safeSetStorage(STORAGE_KEY_GEMINI_MODEL, m);
+        openPreferencesModal();
+        showToast(k ? 'API Key Gemini disimpan di HP ini' : 'API Key dikosongkan');
+      });
+      const delKeyBtn = document.getElementById('btnDelGeminiKey');
+      if (delKeyBtn) {
+        delKeyBtn.addEventListener('click', () => {
+          try { localStorage.removeItem(STORAGE_KEY_GEMINI_KEY); } catch (e) {}
+          openPreferencesModal();
+          showToast('API Key dihapus dari HP ini');
+        });
+      }
     }
 
     /* ---------- Modal: About & Log Versi Update ---------- */
@@ -3725,11 +4192,31 @@
       document.getElementById('btnDisplayOptions').addEventListener('click', openDisplayOptionsModal);
       document.getElementById('btnOpenSyncGuide').addEventListener('click', openSyncGuideModal);
 
-      // FAB
+      // FAB & Speed Dial (v1.7.0)
       document.getElementById('btnFab').addEventListener('click', () => {
-        if (activeTab === 'accounts') openAccountModal(null);
-        else if (activeTab === 'categories') openCategoryModal(null);
-        else openTxModal(null);
+        if (activeTab === 'accounts') { openAccountModal(null); return; }
+        if (activeTab === 'categories') { openCategoryModal(null, 'expense'); return; }
+        if (_speedDialOpen) closeSpeedDial();
+        else openSpeedDial();
+      });
+      document.getElementById('speedDialBackdrop').addEventListener('click', closeSpeedDial);
+      document.getElementById('sdManual').addEventListener('click', () => { closeSpeedDial(); openTxModal(null); });
+      document.getElementById('sdCamera').addEventListener('click', () => {
+        closeSpeedDial();
+        if (!ensureGeminiKey()) return;
+        document.getElementById('aiCameraInput').click();
+      });
+      document.getElementById('sdGallery').addEventListener('click', () => {
+        closeSpeedDial();
+        if (!ensureGeminiKey()) return;
+        document.getElementById('aiGalleryInput').click();
+      });
+      document.getElementById('sdVoice').addEventListener('click', () => { closeSpeedDial(); openVoiceRecorderModal(); });
+      document.getElementById('aiCameraInput').addEventListener('change', (e) => {
+        const f = e.target.files[0]; e.target.value = ''; handleAiImageFile(f);
+      });
+      document.getElementById('aiGalleryInput').addEventListener('change', (e) => {
+        const f = e.target.files[0]; e.target.value = ''; handleAiImageFile(f);
       });
 
       // Drawer menus
