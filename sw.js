@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dompet-berdua-v1.7.0';
+const CACHE_NAME = 'dompet-berdua-v1.7.1';
 const ASSETS = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (event) => {
